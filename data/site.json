@@ -1,1 +1,52 @@
-{"app": "beidou-shop-site", "version": 1, "publishedAt": "2026-12-02T16:13:03Z", "state": {"version": 1, "createdAt": "2026-12-02T15:34:17.590Z", "meta": {"publishedAt": "2026-12-02T16:13:03Z", "source": "github"}, "specimens": [{"id": "sp-mx6bpepq-d", "name": "中华虎凤蝶", "latin": "Luehdorfia chinensis", "group": "", "family": "", "habitat": "", "features": "", "note": "", "tags": [], "date": "2026-12-03", "source": "", "photoUrl": "https://bigdipper888.github.io/bigdipper_shop/data/photos/ph-mx6bpepq-c.jpg", "createdAt": "2026-12-02T16:11:25.502Z", "updatedAt": "2026-12-02T16:11:25.502Z"}], "books": [], "goods": [], "notes": [], "essays": [{"id": "es-mx6bmork-b", "title": "你好！", "text": "目前是一个个人上传的收藏柜，之后有能力会和ai合作开发为大家一起上传的！", "createdAt": "2026-12-02T16:09:18.560Z"}, {"id": "es-mx6adnna-a", "title": "11.25是妈妈的生日", "text": "", "createdAt": "2026-11-25T15:34:17.590Z"}], "ui": {"lastPage": "home", "coverSeen": false}}}
+{
+  "app": "beidou-shop-site",
+  "version": 1,
+  "publishedAt": "2026-12-02T16:13:03Z",
+  "state": {
+    "version": 1,
+    "createdAt": "2026-12-02T15:34:17.590Z",
+    "meta": {
+      "publishedAt": "2026-12-02T16:13:03Z",
+      "source": "github"
+    },
+    "specimens": [
+      {
+        "id": "sp-mx6bpepq-d",
+        "name": "中华虎凤蝶",
+        "latin": "Luehdorfia chinensis",
+        "group": "",
+        "family": "",
+        "habitat": "",
+        "features": "",
+        "note": "",
+        "tags": [],
+        "date": "2026-12-03",
+        "source": "",
+        "photoUrl": "https://bigdipper888.github.io/bigdipper_shop/data/photos/ph-mx6bpepq-c.jpg",
+        "createdAt": "2026-12-02T16:11:25.502Z",
+        "updatedAt": "2026-12-02T16:11:25.502Z"
+      }
+    ],
+    "books": [],
+    "goods": [],
+    "notes": [],
+    "essays": [
+      {
+        "id": "es-mx6bmork-b",
+        "title": "你好！",
+        "text": "目前是一个个人上传的收藏柜，之后有能力会和ai合作开发为大家一起上传的！",
+        "createdAt": "2026-12-02T16:09:18.560Z"
+      },
+      {
+        "id": "es-mx6adnna-a",
+        "title": "11.25是妈妈的生日",
+        "text": "",
+        "createdAt": "2026-11-25T15:34:17.590Z"
+      }
+    ],
+    "ui": {
+      "lastPage": "home",
+      "coverSeen": false
+    }
+  }
+}
