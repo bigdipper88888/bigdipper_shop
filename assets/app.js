@@ -1352,6 +1352,8 @@
     } catch (err) {}
     BD.refresh();
     BD.setPage('home');
+    BD.localChanged = false;
+    if (BD.updatePublishButton) BD.updatePublishButton();
     return true;
   };
 
@@ -3378,6 +3380,79 @@
     };
   }
 
+  /* ---------- 发布状态 ---------- */
+  BD.localChanged = false;
+
+  BD.markChanged = function () {
+    BD.localChanged = true;
+    var st = BD.getState();
+    if (st) st.meta = Object.assign({}, st.meta || {}, { changedAt: new Date().toISOString() });
+    BD.updatePublishButton();
+  };
+
+  BD.updatePublishButton = function () {
+    var btn = BD.root && BD.root.querySelector('[data-role="publish-btn"]');
+    if (!btn) return;
+    var show = !!(BD.cloud && BD.cloud.enabled && BD.cloud.isPublisher());
+    if (show) {
+      btn.removeAttribute('hidden');
+    } else {
+      btn.setAttribute('hidden', 'hidden');
+    }
+    var dot = btn.querySelector('[data-role="publish-dot"]');
+    if (dot) {
+      if (BD.localChanged) dot.removeAttribute('hidden');
+      else dot.setAttribute('hidden', 'hidden');
+    }
+    btn.setAttribute('title', BD.localChanged ? '有未发布的修改 · 发布到线上' : '发布到线上');
+  };
+
+  BD.syncLocalChanged = function () {
+    var meta = (BD.getState() && BD.getState().meta) || {};
+    BD.localChanged = !!(meta.changedAt && (!meta.publishedAt || meta.changedAt > meta.publishedAt));
+  };
+
+  function publishNow(opts) {
+    var o = opts || {};
+    if (!BD.cloud || !BD.cloud.enabled) {
+      if (o.onError) o.onError(new Error('当前版本不能联网发布'));
+      return Promise.reject(new Error('offline'));
+    }
+    var cfg = BD.cloud.getConfig ? BD.cloud.getConfig() : null;
+    if (!cfg || !cfg.token) {
+      if (o.onError) o.onError(new Error('还没有配置 GitHub token'));
+      return Promise.reject(new Error('no-token'));
+    }
+    var button = o.button || null;
+    var original = button ? button.innerHTML : '';
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = '发布中…';
+    }
+    function restore() {
+      if (button) {
+        button.disabled = false;
+        button.innerHTML = original;
+      }
+    }
+    function progress(text) {
+      if (o.status) o.status.textContent = text;
+    }
+    progress('准备发布…');
+    return BD.cloud.publish(progress).then(function (result) {
+      restore();
+      BD.updatePublishButton();
+      if (o.onSuccess) o.onSuccess(result);
+      return result;
+    }).catch(function (err) {
+      restore();
+      var message = err && err.message ? err.message : String(err);
+      if (o.status) o.status.textContent = '发布失败：' + message;
+      if (o.onError) o.onError(err);
+      throw err;
+    });
+  }
+
   function emptyState() {
     var base = BD.defaultState();
     base.specimens = [];
@@ -3446,6 +3521,8 @@
     var photoCount = parsed.photos ? Object.keys(parsed.photos).length : 0;
     BD.photos.importAll(parsed.photos || {}, function () {
       BD.replaceState(parsed.state);
+      BD.markChanged();
+      BD.saveState();
       BD.modal.close();
       BD.refresh();
       BD.setPage('home');
@@ -3505,6 +3582,8 @@
     BD.storage.readFailed = false;
     BD.storage.warned = false;
     BD.replaceState(state);
+    BD.markChanged();
+    BD.saveState();
     BD.modal.close();
     BD.refresh();
     BD.setPage('home');
@@ -3514,6 +3593,8 @@
   BD.on('load-demo', function () {
     if (!window.confirm('载入一组示例档案？当前内容会被替换。')) return;
     BD.replaceState(BD.defaultState());
+    BD.markChanged();
+    BD.saveState();
     BD.modal.close();
     BD.refresh();
     BD.setPage('home');
@@ -3535,11 +3616,15 @@
     curtain.classList.add('is-open');
     BD.getState().ui.coverSeen = true;
     BD.saveState();
+    var delay = 1500;
+    try {
+      if (window.matchMedia && window.matchMedia('(max-width: 820px)').matches) delay = 1000;
+    } catch (err) {}
     setTimeout(function () {
       if (curtain.classList.contains('is-open')) curtain.setAttribute('hidden', 'hidden');
       var input = BD.root.querySelector('[data-role="home-search"]');
       if (input && typeof input.blur === 'function') input.blur();
-    }, 1500);
+    }, delay);
   });
 
   BD.openSettings = function () {
@@ -3649,6 +3734,7 @@
     }
     BD.cloud.saveConfig(form);
     BD.refresh();
+    BD.updatePublishButton();
     var status = root.querySelector('[data-role="sync-status"]');
     if (status) status.textContent = '已保存 · ' + syncStatusText();
     var hint = root.querySelector('[data-role="readonly-hint"]');
@@ -3668,27 +3754,58 @@
     if (!form.token) { BD.toast('发布需要填写 Fine-grained token'); return; }
     BD.cloud.saveConfig(form);
     var status = root.querySelector('[data-role="sync-status"]');
-    var original = el.innerHTML;
-    el.disabled = true;
-    function progress(text) {
-      if (status) status.textContent = text;
-    }
-    progress('准备发布…');
-    BD.cloud.publish(progress).then(function (result) {
-      el.disabled = false;
-      el.innerHTML = original;
-      if (status) {
-        status.textContent = '已发布 ' + result.photos + ' 张照片 · ' + String(result.publishedAt).slice(0, 16).replace('T', ' ') + '。等 Pages 重建后访客可见。';
+    publishNow({
+      status: status,
+      button: el,
+      onSuccess: function (result) {
+        if (status) {
+          status.textContent = '已发布（新上传 ' + result.uploaded + ' 张照片）· ' +
+            String(result.publishedAt).slice(0, 16).replace('T', ' ') + '。等 Pages 重建后访客可见。';
+        }
+        BD.refresh();
+        BD.toast('已发布到线上，约 1 分钟后访客可见');
+      },
+      onError: function (err) {
+        BD.toast('发布失败：' + (err && err.message ? err.message : err));
       }
-      BD.refresh();
-      BD.toast('已发布到线上，约 1 分钟后访客可见');
-    }).catch(function (err) {
-      el.disabled = false;
-      el.innerHTML = original;
-      var message = err && err.message ? err.message : String(err);
-      if (status) status.textContent = '发布失败：' + message;
-      BD.toast('发布失败：' + message);
+    }).catch(function () {});
+  });
+
+  BD.on('quick-publish', function () {
+    if (!BD.cloud || !BD.cloud.enabled) { BD.toast('当前版本不能联网发布'); return; }
+    var cfg = BD.cloud.getConfig ? BD.cloud.getConfig() : null;
+    if (!cfg || !cfg.token) {
+      BD.toast('先在「站长入口」配置 GitHub token');
+      BD.openSettings();
+      return;
+    }
+    var pending = BD.localChanged ? '有未发布的修改。' : '内容可能已经是最新的。';
+    BD.modal.open({
+      title: '发布到线上',
+      kicker: 'GITHUB · ' + U.esc(cfg.repo || ''),
+      size: 'small',
+      body: '<p class="bd-hint">' + U.esc(pending) + '发布后访客约 1 分钟可见；已经发布过的照片不会重复上传。</p>' +
+        '<p class="bd-hint" data-role="quick-status">' + U.esc(syncStatusText()) + '</p>',
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">先不发</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="quick-publish-do">立即发布</button>'
     });
+  });
+
+  BD.on('quick-publish-do', function (el) {
+    var root = BD.modalRoot();
+    var status = root ? root.querySelector('[data-role="quick-status"]') : null;
+    publishNow({
+      status: status,
+      button: el,
+      onSuccess: function (result) {
+        BD.modal.close();
+        BD.refresh();
+        BD.toast(result.uploaded ? '已发布 ' + result.uploaded + ' 张新照片，约 1 分钟后访客可见' : '已发布，约 1 分钟后访客可见');
+      },
+      onError: function (err) {
+        BD.toast('发布失败：' + (err && err.message ? err.message : err));
+      }
+    }).catch(function () {});
   });
 
   BD.on('sync-pull', function () {
@@ -3829,9 +3946,11 @@
     }).then(function () {
       if (disposed) return;
       try {
+        BD.syncLocalChanged();
         root.innerHTML = '';
         BD.mountShell(root);
         BD.refresh();
+        BD.updatePublishButton();
         if (!BD.state.ui.coverSeen) {
           var curtain = root.querySelector('[data-role="curtain"]');
           if (curtain) curtain.removeAttribute('hidden');

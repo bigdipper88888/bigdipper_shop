@@ -1,0 +1,32 @@
+{
+  "name": "北斗杂货铺",
+  "short_name": "北斗杂货铺",
+  "description": "这里是北斗杂货铺，和她收录的图鉴。标本、书房、货架与星图。",
+  "lang": "zh-CN",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#06131d",
+  "theme_color": "#06131d",
+  "icons": [
+    {
+      "src": "./assets/icon-app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

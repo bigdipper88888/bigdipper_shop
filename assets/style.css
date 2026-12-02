@@ -191,6 +191,17 @@
 .bd-iconbtn:hover { background: rgba(159, 216, 203, 0.12); border-color: var(--bd-line); }
 .bd-iconbtn--ghost { color: var(--bd-foam); }
 .bd-iconbtn .bd-i { width: 19px; height: 19px; }
+.bd-publishbtn { position: relative; }
+.bd-publishbtn__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bd-gold);
+  box-shadow: 0 0 8px rgba(216, 180, 106, 0.9);
+}
 
 .bd-scroll {
   position: relative;
@@ -216,6 +227,14 @@
 @keyframes bd-flip {
   0% { opacity: 0; transform: perspective(1400px) rotateY(-7deg) translateY(14px); }
   100% { opacity: 1; transform: perspective(1400px) rotateY(0) translateY(0); }
+}
+@-webkit-keyframes bd-page-mobile {
+  0% { opacity: 0; -webkit-transform: translateY(10px); }
+  100% { opacity: 1; -webkit-transform: translateY(0); }
+}
+@keyframes bd-page-mobile {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
 .bd-foot {
@@ -539,6 +558,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow: hidden;
   border-right: 1px solid rgba(244, 234, 210, 0.14);
   background: rgba(3, 12, 18, 0.32);
 }
@@ -1234,6 +1254,7 @@
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.045) 0 2px, rgba(0, 0, 0, 0.16) 2px 26px, rgba(255, 255, 255, 0.03) 26px 28px, rgba(0, 0, 0, 0.2) 28px 54px),
     linear-gradient(180deg, #0f3b45 0%, #0a2833 55%, #061820 100%);
   transition: transform 1.15s cubic-bezier(0.76, 0, 0.24, 1);
+  will-change: transform;
   box-shadow: 0 0 70px rgba(0, 0, 0, 0.6);
 }
 .bd-curtain__panel::after {
@@ -1514,6 +1535,29 @@
   .bd-curtain__kicker { font-size: 7.5px; letter-spacing: 0.22em; }
   .bd-curtain__lead { font-size: 13px; }
   .bd-toast { bottom: 24px; }
+}
+
+@media (max-width: 820px) {
+  .bd-page.is-turning {
+    -webkit-animation: bd-page-mobile 0.3s ease both;
+    animation: bd-page-mobile 0.3s ease both;
+  }
+  .bd-curtain__panel { transition-duration: 0.8s; }
+  .bd-curtain__intro { transition-duration: 0.45s; }
+  .bd-curtain__valance { height: 58px; }
+}
+
+/* 触摸设备不要保留 hover 抬升，避免点完一本书后卡片“悬”在半空 */
+@media (hover: none) {
+  .bd-book:hover,
+  .bd-card:hover,
+  .bd-good:hover,
+  .bd-shelfbook:hover { transform: none; }
+  .bd-book:active,
+  .bd-card:active,
+  .bd-good:active,
+  .bd-shelfbook:active { transform: scale(0.992); }
+  .bd-essay:hover { background: transparent; border-left-color: rgba(216, 180, 106, 0.4); }
 }
 
 @media (prefers-reduced-motion: reduce) {
