@@ -1225,11 +1225,13 @@
     if (!parseRepo(repo)) throw new Error('请填写正确的仓库，例如 winni/beidou-shop');
     var branch = String(cfg.branch || 'main').trim() || 'main';
     var siteBase = ensureSlash(cfg.siteBase || deriveSiteBase(repo));
+    var photoBase = ensureSlash(cfg.photoBase || ('https://raw.githubusercontent.com/' + repo + '/' + branch + '/'));
     return {
       repo: repo,
       branch: branch,
       token: String(cfg.token || '').trim(),
       siteBase: siteBase,
+      photoBase: photoBase,
       dataPath: trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json',
       photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos'
     };
@@ -1316,7 +1318,7 @@
         photoIds.forEach(function (id, index) {
           chain = chain.then(function () {
             if (knownPhotos[id]) {
-              photoUrls[id] = config.siteBase + knownPhotos[id];
+              photoUrls[id] = config.photoBase + knownPhotos[id];
               return null;
             }
             var parsed = parseImageData(BD.photos.data[id]);
@@ -1325,7 +1327,7 @@
             return gh(config, 'POST', '/git/blobs', { content: parsed.base64, encoding: 'base64' }).then(function (blob) {
               var path = config.photosDir + '/' + id + '.' + parsed.ext;
               treeEntries.push({ path: path, mode: '100644', type: 'blob', sha: blob.sha });
-              photoUrls[id] = config.siteBase + path;
+              photoUrls[id] = config.photoBase + path;
               newPhotos[id] = path;
             });
           });
@@ -3766,7 +3768,7 @@
       '    <div class="bd-form bd-form--two bd-syncform">',
       syncField('repo', '仓库（owner/repo）', cfg.repo, 'text', 'winni/beidou-shop'),
       syncField('branch', '分支', cfg.branch || 'main', 'text', 'main'),
-      syncField('siteBase', '站点地址（照片外链）', cfg.siteBase, 'text', 'https://winni.github.io/beidou-shop/'),
+      syncField('siteBase', '站点地址（用于读取线上数据）', cfg.siteBase, 'text', 'https://winni.github.io/beidou-shop/'),
       syncField('dataPath', '数据文件路径', cfg.dataPath || 'data/site.json', 'text', 'data/site.json'),
       syncField('photosDir', '照片目录', cfg.photosDir || 'data/photos', 'text', 'data/photos'),
       syncField('token', 'Fine-grained token（只存本机）', cfg.token, 'password', 'github_pat_…'),
@@ -4069,9 +4071,19 @@
       if (height) root.style.setProperty('--bd-vh', height + 'px');
     };
 
+    /* 图片地址失效（例如 Pages 还没上线）时，换成「待收录」占位图，不出现破图 */
+    handlers.error = function (event) {
+      var target = event.target;
+      if (!target || target.tagName !== 'IMG') return;
+      if (target.getAttribute('data-fallback') === '1') return;
+      target.setAttribute('data-fallback', '1');
+      target.src = BD.util.placeholder(target.getAttribute('alt') || '待收录', target.getAttribute('src') || '');
+    };
+
     root.addEventListener('click', handlers.click);
     root.addEventListener('input', handlers.input);
     root.addEventListener('keydown', handlers.keydown);
+    root.addEventListener('error', handlers.error, true);
     window.addEventListener('resize', handlers.resize);
     handlers.resize();
 
@@ -4080,6 +4092,7 @@
       root.removeEventListener('click', handlers.click);
       root.removeEventListener('input', handlers.input);
       root.removeEventListener('keydown', handlers.keydown);
+      root.removeEventListener('error', handlers.error, true);
       window.removeEventListener('resize', handlers.resize);
       Object.keys(filterTimers).forEach(function (key) { clearTimeout(filterTimers[key]); });
     };
