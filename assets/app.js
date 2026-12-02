@@ -1,0 +1,3891 @@
+/* ===== 00-core.js ===== */
+/* 北斗杂货铺 · core
+ * 纯 ES2017、经典脚本；不依赖任何外部库。
+ * 插件版与离线小工具版共用这一份源码。
+ */
+(function (BD) {
+  'use strict';
+
+  BD.version = '1.0.0';
+
+  /* ---------- 运行配置 ----------
+   * search       是否允许联网检索（离线小工具版为 false）
+   * download     是否允许下载备份文件（离线小工具版为 false）
+   * openExternal 是否允许打开外部链接（离线小工具版为 false）
+   */
+  BD.config = {
+    search: true,
+    download: true,
+    openExternal: true,
+    locale: 'zh'
+  };
+  BD.configure = function (next) {
+    if (!next) return BD.config;
+    for (var k in next) {
+      if (Object.prototype.hasOwnProperty.call(next, k)) BD.config[k] = next[k];
+    }
+    return BD.config;
+  };
+
+  /* ---------- 基础工具 ---------- */
+  var util = {};
+
+  util.esc = function (value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  };
+  util.attr = util.esc;
+
+  var uidSeed = 0;
+  util.uid = function (prefix) {
+    uidSeed += 1;
+    return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + uidSeed.toString(36);
+  };
+
+  util.pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+
+  util.today = function () {
+    var d = new Date();
+    return d.getFullYear() + '-' + util.pad(d.getMonth() + 1) + '-' + util.pad(d.getDate());
+  };
+
+  util.dateLabel = function (iso) {
+    if (!iso) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso));
+    if (!m) return String(iso);
+    return m[1] + '.' + m[2] + '.' + m[3];
+  };
+
+  util.fromNow = function (iso) {
+    if (!iso) return '';
+    var t = new Date(iso).getTime();
+    if (!t) return '';
+    var diff = Date.now() - t;
+    var day = Math.floor(diff / 86400000);
+    if (day <= 0) {
+      var hour = Math.floor(diff / 3600000);
+      if (hour <= 0) return '刚刚';
+      return hour + ' 小时前';
+    }
+    if (day < 30) return day + ' 天前';
+    if (day < 365) return Math.floor(day / 30) + ' 个月前';
+    return Math.floor(day / 365) + ' 年前';
+  };
+
+  util.debounce = function (fn, wait) {
+    var timer = null;
+    return function () {
+      var ctx = this;
+      var args = arguments;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () { timer = null; fn.apply(ctx, args); }, wait);
+    };
+  };
+
+  util.byId = function (id) { return document.getElementById(id); };
+
+  util.q = function (root, sel) { return root ? root.querySelector(sel) : null; };
+  util.qa = function (root, sel) {
+    if (!root) return [];
+    return Array.prototype.slice.call(root.querySelectorAll(sel));
+  };
+
+  util.escapeXml = function (value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch];
+    });
+  };
+
+  util.safeUrl = function (url) {
+    var u = String(url || '').trim();
+    if (/^https?:\/\/[^\s]+$/i.test(u)) return u;
+    return '';
+  };
+
+  util.clampText = function (value, max) {
+    var s = String(value || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= max) return s;
+    return s.slice(0, max) + '…';
+  };
+
+  util.tags = function (input) {
+    if (Array.isArray(input)) {
+      return input.map(function (t) { return String(t).trim(); }).filter(Boolean);
+    }
+    return String(input || '')
+      .split(/[,，、;；\s]+/)
+      .map(function (t) { return t.trim(); })
+      .filter(Boolean);
+  };
+
+  util.sum = function (list, key) {
+    return list.reduce(function (acc, item) {
+      var n = parseFloat(item[key]);
+      return acc + (isNaN(n) ? 0 : n);
+    }, 0);
+  };
+
+  util.money = function (n) {
+    var v = parseFloat(n);
+    if (isNaN(v)) v = 0;
+    var fixed = Math.round(v * 100) / 100;
+    var parts = String(fixed).split('.');
+    if (parts[1] === undefined) return parts[0] + '.00';
+    if (parts[1].length === 1) return parts[0] + '.' + parts[1] + '0';
+    return parts[0] + '.' + parts[1];
+  };
+
+  /* 简易 Markdown：只支持标题、列表、粗体、段落，全部先转义，避免注入。 */
+  util.richText = function (text) {
+    var raw = String(text || '').replace(/\r\n/g, '\n');
+    if (!raw.trim()) return '';
+    var lines = raw.split('\n');
+    var out = [];
+    var listOpen = false;
+    function closeList() {
+      if (listOpen) { out.push('</ul>'); listOpen = false; }
+    }
+    for (var i = 0; i < lines.length; i += 1) {
+      var line = lines[i];
+      var trimmed = line.trim();
+      if (!trimmed) { closeList(); continue; }
+      if (/^###\s+/.test(trimmed)) {
+        closeList();
+        out.push('<h4>' + inline(trimmed.replace(/^###\s+/, '')) + '</h4>');
+      } else if (/^##\s+/.test(trimmed)) {
+        closeList();
+        out.push('<h3>' + inline(trimmed.replace(/^##\s+/, '')) + '</h3>');
+      } else if (/^#\s+/.test(trimmed)) {
+        closeList();
+        out.push('<h3>' + inline(trimmed.replace(/^#\s+/, '')) + '</h3>');
+      } else if (/^[-*·]\s+/.test(trimmed)) {
+        if (!listOpen) { out.push('<ul>'); listOpen = true; }
+        out.push('<li>' + inline(trimmed.replace(/^[-*·]\s+/, '')) + '</li>');
+      } else {
+        closeList();
+        out.push('<p>' + inline(trimmed) + '</p>');
+      }
+    }
+    closeList();
+    return out.join('');
+  };
+
+  function inline(text) {
+    var safe = util.esc(text);
+    safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return safe;
+  }
+  util.inline = inline;
+
+  BD.util = util;
+
+  /* ---------- 占位图：没有任何照片时，每个档案都有一张「待收录」星图 ---------- */
+  function hashString(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul ? Math.imul(h, 16777619) : (h * 16777619) >>> 0;
+    }
+    return Math.abs(h);
+  }
+
+  function pseudo(seed) {
+    var s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return function () {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+  }
+
+  var placeholderCache = {};
+
+  util.placeholder = function (label, seedText) {
+    var raw = String(label || '').trim() || '待收录';
+    var seed = hashString(raw + '|' + (seedText || ''));
+    var cacheKey = raw + '|' + seed;
+    if (placeholderCache[cacheKey]) return placeholderCache[cacheKey];
+
+    var rnd = pseudo(seed);
+    var stars = '';
+    for (var i = 0; i < 26; i += 1) {
+      var x = Math.round(rnd() * 620) + 10;
+      var y = Math.round(rnd() * 300) + 10;
+      var r = (rnd() * 1.6 + 0.5).toFixed(2);
+      var o = (rnd() * 0.6 + 0.25).toFixed(2);
+      stars += '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#e9e2c9" opacity="' + o + '"/>';
+    }
+
+    var caption = raw.length > 14 ? raw.slice(0, 14) + '…' : raw;
+
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 440" width="640" height="440">' +
+      '<defs>' +
+      '<linearGradient id="bg" x1="0" y1="0" x2="0.2" y2="1">' +
+      '<stop offset="0" stop-color="#081a26"/><stop offset="0.55" stop-color="#0f3441"/><stop offset="1" stop-color="#06131d"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#1f6f78" stop-opacity="0.55"/><stop offset="1" stop-color="#0b2530" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      '<radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">' +
+      '<stop offset="0" stop-color="#f0dfb4" stop-opacity="0.55"/><stop offset="1" stop-color="#f0dfb4" stop-opacity="0"/>' +
+      '</radialGradient>' +
+      '</defs>' +
+      '<rect width="640" height="440" fill="url(#bg)"/>' +
+      stars +
+      '<circle cx="520" cy="96" r="96" fill="url(#glow)"/>' +
+      '<circle cx="520" cy="96" r="35" fill="#f1e4c3" opacity="0.92"/>' +
+      '<circle cx="505" cy="86" r="35" fill="#0c2531" opacity="0.55"/>' +
+      '<path d="M0 330 C 90 300 150 356 240 336 C 330 316 400 356 470 340 C 540 324 590 344 640 328 L640 440 L0 440 Z" fill="url(#sea)"/>' +
+      '<path d="M0 366 C 90 342 150 388 240 372 C 330 356 400 390 470 376 C 540 362 590 378 640 366" fill="none" stroke="#7fc7bd" stroke-opacity="0.38" stroke-width="2"/>' +
+      '<path d="M0 396 C 90 374 150 414 240 400 C 330 386 400 416 470 404 C 540 392 590 406 640 396" fill="none" stroke="#7fc7bd" stroke-opacity="0.2" stroke-width="2"/>' +
+      '<g opacity="0.75" stroke="#d8b46a" stroke-width="1.1" fill="none">' +
+      '<path d="M96 118 L150 88 L214 108 L268 76 L330 100 L392 70"/>' +
+      '</g>' +
+      '<g fill="#f4e7c8">' +
+      '<circle cx="96" cy="118" r="3.4"/><circle cx="150" cy="88" r="2.6"/><circle cx="214" cy="108" r="3"/><circle cx="268" cy="76" r="2.4"/><circle cx="330" cy="100" r="3.2"/><circle cx="392" cy="70" r="2.2"/>' +
+      '</g>' +
+      '<g transform="translate(96,214)" fill="none" stroke="#9fd8cb" stroke-opacity="0.75" stroke-width="1.6">' +
+      '<path d="M0 34 C 26 8 70 4 96 22 C 70 44 26 48 0 34 Z"/>' +
+      '<path d="M0 34 C 32 34 64 44 96 62 C 60 68 22 56 0 34 Z" stroke-opacity="0.45"/>' +
+      '<path d="M8 32 C 30 22 52 18 74 20" stroke-opacity="0.5"/>' +
+      '</g>' +
+      '<text x="320" y="246" text-anchor="middle" font-family="Songti SC, SimSun, serif" font-size="30" fill="#f4e7c8" letter-spacing="4">' + util.escapeXml(caption) + '</text>' +
+      '<text x="320" y="288" text-anchor="middle" font-family="Songti SC, SimSun, serif" font-size="15" fill="#9fd8cb" letter-spacing="8">待 收 录</text>' +
+      '<text x="320" y="312" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#7fa7a2" letter-spacing="5">PENDING / FIELD NOTE</text>' +
+      '</svg>';
+
+    var uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    placeholderCache[cacheKey] = uri;
+    return uri;
+  };
+
+  /* ---------- 照片仓库：优先 IndexedDB，失败时退回 localStorage ---------- */
+  var DB_NAME = 'beidou-shop';
+  var DB_VERSION = 1;
+  var DB_STORE = 'photos';
+  var PHOTO_LS = 'beidou.photos.v1';
+  var dbPromise = null;
+
+  function openDB() {
+    if (!window.indexedDB) return Promise.reject(new Error('no-indexeddb'));
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve, reject) {
+      var req;
+      try {
+        req = window.indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error || new Error('idb-open-failed')); };
+      req.onblocked = function () { reject(new Error('idb-blocked')); };
+    });
+    return dbPromise;
+  }
+
+  var photos = {
+    data: {},
+    mode: 'memory',
+    ready: null
+  };
+
+  photos.get = function (id) {
+    return id ? this.data[id] : '';
+  };
+
+  photos.boot = function () {
+    var self = this;
+    if (self.ready) return self.ready;
+
+    /* 小红书容器：照片存在容器 Storage 里，每个 key 一张 */
+    if (BD.storage && BD.storage.mode === 'xhs') {
+      var api = xhsApi();
+      self.mode = 'xhs';
+      if (!api) {
+        self.mode = 'memory';
+        self.ready = Promise.resolve();
+        return self.ready;
+      }
+      var st = BD.getState ? BD.getState() : null;
+      var ids = [];
+      if (st) {
+        [st.specimens, st.books, st.goods].forEach(function (list) {
+          (list || []).forEach(function (item) {
+            if (item && item.photoId && ids.indexOf(item.photoId) < 0) ids.push(item.photoId);
+          });
+        });
+      }
+      self.ready = Promise.all(ids.map(function (id) {
+        return api.getStorage({ key: PHOTO_KEY_PREFIX + id }).then(function (res) {
+          var raw = res && res.data;
+          if (!raw) return;
+          try {
+            self.data[id] = JSON.parse(raw);
+          } catch (err) {}
+        }).catch(function () {});
+      })).then(function () { return null; });
+      return self.ready;
+    }
+
+    /* 离线容器里没有可用 SDK 时只保留内存数据，不退回浏览器存储 */
+    if (BD.config.storageMode === 'xhs') {
+      self.mode = 'memory';
+      self.ready = Promise.resolve();
+      return self.ready;
+    }
+
+    var opened = openDB().then(function (db) {
+      self.mode = 'idb';
+      return new Promise(function (resolve, reject) {
+        var tx;
+        try {
+          tx = db.transaction(DB_STORE, 'readonly');
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        var req = tx.objectStore(DB_STORE).openCursor();
+        req.onsuccess = function () {
+          var cursor = req.result;
+          if (cursor) {
+            if (cursor.value) self.data[cursor.key] = cursor.value;
+            cursor.continue();
+          } else {
+            resolve();
+          }
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+    /* 某些容器里 IndexedDB 可能一直挂起，超时后走本地存储兜底 */
+    var timeout = new Promise(function (resolve, reject) {
+      setTimeout(function () { reject(new Error('idb-timeout')); }, 1500);
+    });
+    self.ready = Promise.race([opened, timeout]).catch(function () {
+      self.mode = 'local';
+      try {
+        var raw = window.localStorage.getItem(PHOTO_LS);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') self.data = parsed;
+        }
+      } catch (err) {
+        self.mode = 'memory';
+      }
+      return null;
+    });
+    return self.ready;
+  };
+
+  photos.put = function (dataUrl) {
+    var id = util.uid('ph');
+    this.data[id] = dataUrl;
+    if (this.mode === 'xhs') {
+      var api = xhsApi();
+      if (api) {
+        BD.storage.enqueue(function () {
+          return api.setStorage({ key: PHOTO_KEY_PREFIX + id, data: JSON.stringify(dataUrl) }).then(function (res) {
+            if (!res || res.errMsg !== 'setStorage:ok') throw new Error('photo-unconfirmed');
+          });
+        });
+      }
+    } else if (this.mode === 'idb') {
+      openDB().then(function (db) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(dataUrl, id);
+      }).catch(function () {
+        photos.mode = 'local';
+        photos.flushLocal();
+      });
+    } else if (this.mode === 'local') {
+      this.flushLocal();
+    }
+    return id;
+  };
+
+  photos.remove = function (id) {
+    if (!id) return;
+    delete this.data[id];
+    if (this.mode === 'xhs') {
+      var api = xhsApi();
+      if (api) {
+        BD.storage.enqueue(function () {
+          return api.removeStorage({ key: PHOTO_KEY_PREFIX + id });
+        });
+      }
+    } else if (this.mode === 'idb') {
+      openDB().then(function (db) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(id);
+      }).catch(function () {});
+    } else if (this.mode === 'local') {
+      this.flushLocal();
+    }
+  };
+
+  photos.flushLocal = function () {
+    try {
+      window.localStorage.setItem(PHOTO_LS, JSON.stringify(this.data));
+    } catch (err) {
+      if (BD.toast) BD.toast('图片过多，浏览器存储已满，请先导出备份');
+    }
+  };
+
+  photos.importAll = function (map, done) {
+    if (!map || typeof map !== 'object') { done && done(); return; }
+    var self = this;
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i += 1) self.data[keys[i]] = map[keys[i]];
+    if (self.mode === 'xhs') {
+      var api = xhsApi();
+      if (!api) { done && done(); return; }
+      var last = keys.length ? keys.length : 0;
+      if (!last) { done && done(); return; }
+      keys.forEach(function (k) {
+        BD.storage.enqueue(function () {
+          return api.setStorage({ key: PHOTO_KEY_PREFIX + k, data: JSON.stringify(map[k]) }).then(function (res) {
+            if (!res || res.errMsg !== 'setStorage:ok') throw new Error('photo-unconfirmed');
+          });
+        });
+      });
+      BD.storage.queue.then(function () { done && done(); });
+    } else if (self.mode === 'idb') {
+      openDB().then(function (db) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        var store = tx.objectStore(DB_STORE);
+        keys.forEach(function (k) { store.put(map[k], k); });
+        tx.oncomplete = function () { done && done(); };
+        tx.onerror = function () { done && done(); };
+      }).catch(function () { done && done(); });
+    } else if (self.mode === 'local') {
+      self.flushLocal();
+      done && done();
+    } else {
+      done && done();
+    }
+  };
+
+  BD.photos = photos;
+
+  /* ---------- 状态 ---------- */
+  var LS_KEY = 'beidou.state.v1';
+
+  function defaultState() {
+    var now = new Date();
+    function iso(offsetDays) {
+      return new Date(now.getTime() - offsetDays * 86400000).toISOString();
+    }
+    return {
+      version: 1,
+      createdAt: now.toISOString(),
+      meta: {},
+      specimens: [
+        {
+          id: util.uid('sp'),
+          name: '灯塔水母',
+          latin: 'Turritopsis dohrnii',
+          group: '刺胞动物门 · 水螅纲',
+          family: '棒螅水母科',
+          habitat: '温带至热带的近岸海域，附着于礁石与船底',
+          features: '伞径约 4–5 毫米，伞缘有细密触手。性成熟后可以退回水螅体阶段，理论上能反复循环，被称为「永生水母」。',
+          note: '第一次在潮池里看到它，像一枚被海水磨亮的小灯。记录于退潮后的第二天。',
+          tags: ['水母', '潮间带', '永生'],
+          date: util.today(),
+          source: 'https://zh.wikipedia.org/wiki/灯塔水母',
+          photoId: '',
+          createdAt: iso(6),
+          updatedAt: iso(6)
+        },
+        {
+          id: util.uid('sp'),
+          name: '中国鲎',
+          latin: 'Tachypleus tridentatus',
+          group: '节肢动物门 · 肢口纲',
+          family: '鲎科',
+          habitat: '东海、南海的沙质滩涂，幼体在潮间带育幼',
+          features: '蓝绿色血液含血蓝蛋白，遇氧呈蓝色。身体分头胸甲、腹甲与剑尾，被称为「活化石」。',
+          note: '只观察，不采集。夜里产卵上滩，蓝色血的书里写过很多次，真正见到时还是屏住了呼吸。',
+          tags: ['活化石', '保护动物', '滩涂'],
+          date: util.today(),
+          source: 'https://zh.wikipedia.org/wiki/鲎',
+          photoId: '',
+          createdAt: iso(12),
+          updatedAt: iso(12)
+        },
+        {
+          id: util.uid('sp'),
+          name: '鹦鹉螺',
+          latin: 'Nautilus pompilius',
+          group: '软体动物门 · 头足纲',
+          family: '鹦鹉螺科',
+          habitat: '印度洋—太平洋热带海域，白天栖息于 200–700 米深水',
+          features: '外壳由气室分隔，靠调节气室中的气体与液体控制浮力。被称作「海洋中的活化石」。',
+          note: '壳的螺旋像一条被压进石头里的星河。等待补拍一张自己的照片。',
+          tags: ['头足类', '浮力', '贝壳'],
+          date: util.today(),
+          source: 'https://zh.wikipedia.org/wiki/鹦鹉螺',
+          photoId: '',
+          createdAt: iso(2),
+          updatedAt: iso(2)
+        }
+      ],
+      books: [
+        {
+          id: util.uid('bk'),
+          title: '潮间带的十二时辰',
+          category: '科普',
+          intro: '从一次退潮写起：潮池里的生物如何在六小时里换一套生活。',
+          content: '## 一、潮水的钟表\n潮间带是海洋写给陆地的信，涨落之间，每个小时都有不同的住客。\n\n- 退潮后的第 1 小时：先到的是滨螺与藤壶\n- 第 3 小时：海葵打开触手，螃蟹从石缝里出来\n- 第 5 小时：水洼开始升温，注意不要翻动石块\n\n## 二、观察时要带什么\n1. 防滑鞋与手套\n2. 透明观察盒（用完放回原处）\n3. 记录本：时间、潮位、温度、遇到的物种\n\n> 不带走活体，不留下垃圾。',
+          tags: ['潮间带', '观察', '入门'],
+          source: '',
+          photoId: '',
+          createdAt: iso(9)
+        },
+        {
+          id: util.uid('bk'),
+          title: '水彩海月：从线稿到晕染',
+          category: '绘画教程',
+          intro: '画一枚会发光的水母：铺色、留白、让颜料自己游动。',
+          content: '## 材料\n- 300g 中粗水彩纸\n- 群青、酞菁蓝、一点点玫瑰红\n- 留白胶\n\n## 步骤\n1. 用 2B 铅笔轻轻起稿，只画伞缘和触手的走向。\n2. 湿画法铺底色：纸面刷清水，群青从伞顶向下晕开。\n3. 趁半干点入酞菁蓝，让边缘自然散开。\n4. 干透后用白颜料勾出伞缘高光。\n\n**关键**：不要反复涂抹，水母的通透感来自「让颜色停在那里」。',
+          tags: ['水彩', '教程', '海洋'],
+          source: '',
+          photoId: '',
+          createdAt: iso(3)
+        }
+      ],
+      goods: [
+        {
+          id: util.uid('gd'),
+          name: '北斗七星徽章',
+          category: '徽章',
+          spec: '黄铜镀金 · 直径 32mm · 珐琅填色 · 蝴蝶扣',
+          qty: 20,
+          costMaterial: 3.6,
+          costLabor: 1.8,
+          costPackage: 0.8,
+          costOther: 0.4,
+          price: 29,
+          note: '星星的位置按十月下旬的夜空排，第七颗稍微偏一点才是北斗。',
+          tags: ['星图', '珐琅', '小批量'],
+          date: util.today(),
+          photoId: '',
+          createdAt: iso(5)
+        },
+        {
+          id: util.uid('gd'),
+          name: '海月亚克力立牌',
+          category: '亚克力',
+          spec: '5mm 透明亚克力 · 12cm 高 · 双面印刷 · 附透明底座',
+          qty: 12,
+          costMaterial: 8.5,
+          costLabor: 3,
+          costPackage: 1.2,
+          costOther: 0.6,
+          price: 42,
+          note: '边缘做了一点磨砂，逆光时像水母的伞缘。',
+          tags: ['立牌', '海洋', '周边'],
+          date: util.today(),
+          photoId: '',
+          createdAt: iso(1)
+        }
+      ],
+      notes: [
+        {
+          id: util.uid('nt'),
+          text: '周五 15:20 退潮，带上观察盒与手电，去东堤看鲎。',
+          color: 0,
+          createdAt: iso(1)
+        },
+        {
+          id: util.uid('nt'),
+          text: '补拍：鹦鹉螺的螺旋要侧光，背景用深蓝布。',
+          color: 1,
+          createdAt: iso(4)
+        }
+      ],
+      essays: [
+        {
+          id: util.uid('es'),
+          title: '关于收集这件事',
+          text: '我收集的不是标本，是某一天的光线、潮位和当时的心情。\n\n把它们放在同一个货架上，好像就能证明那些下午真的存在过。',
+          createdAt: iso(7)
+        }
+      ],
+      ui: {
+        lastPage: 'home',
+        coverSeen: false
+      }
+    };
+  }
+
+  var state = null;
+
+  function normalizeState(input) {
+    var base = defaultState();
+    if (!input || typeof input !== 'object') return base;
+    var next = Object.assign({}, base, input);
+    ['specimens', 'books', 'goods', 'notes', 'essays'].forEach(function (key) {
+      if (!Array.isArray(next[key])) next[key] = base[key];
+    });
+    next.ui = Object.assign({ lastPage: 'home', coverSeen: false }, next.ui || {});
+    next.meta = Object.assign({}, base.meta || {}, next.meta || {});
+    next.version = 1;
+    return next;
+  }
+
+  /* ---------- 存储后端 ----------
+   * web  ：浏览器 localStorage + IndexedDB（插件与 GitHub Pages 版）
+   * xhs  ：小红书小工具容器 Storage（离线版，按容器规范不使用浏览器存储兜底）
+   * memory：容器内 SDK 不可用时的临时模式，只保留在本次会话
+   */
+  var STATE_KEY = LS_KEY;
+  var PHOTO_KEY_PREFIX = 'beidou.photo.';
+
+  var storage = {
+    mode: 'browser',
+    booted: null,
+    pendingState: null,
+    readFailed: false,
+    blockWrites: false,
+    warned: false,
+    hadState: false,
+    queue: Promise.resolve()
+  };
+
+  function xhsApi() {
+    var api = window.xhs && window.xhs.miniTool;
+    if (api && typeof api.setStorage === 'function' && typeof api.getStorage === 'function') return api;
+    return null;
+  }
+
+  storage.detect = function () {
+    if (BD.config.storageMode === 'xhs') {
+      this.mode = xhsApi() ? 'xhs' : 'memory';
+    } else {
+      this.mode = 'browser';
+    }
+    return this.mode;
+  };
+
+  storage.boot = function () {
+    var self = this;
+    if (self.booted) return self.booted;
+    self.detect();
+    if (self.mode === 'xhs') {
+      var api = xhsApi();
+      self.booted = api.getStorage({ key: STATE_KEY }).then(function (res) {
+        var raw = res && res.data;
+        if (raw !== null && raw !== undefined && raw !== '') self.pendingState = raw;
+      }).catch(function () {
+        self.readFailed = true;
+        self.blockWrites = true;
+      });
+    } else if (self.mode === 'memory') {
+      self.blockWrites = true;
+      self.booted = Promise.resolve();
+    } else {
+      self.booted = Promise.resolve();
+    }
+    return self.booted;
+  };
+
+  storage.enqueue = function (task) {
+    var self = this;
+    self.queue = self.queue.then(task).catch(function () {
+      self.failed = true;
+      if (BD.toast && !self.warned) {
+        self.warned = true;
+        BD.toast('本地缓存写入失败，请先复制一份备份');
+      }
+    });
+    return self.queue;
+  };
+
+  storage.writeState = function (json) {
+    var self = this;
+    if (self.blockWrites) {
+      if (BD.toast && !self.warned) {
+        self.warned = true;
+        BD.toast('当前无法写入本地数据，编辑只在本次打开期间有效');
+      }
+      return false;
+    }
+    if (self.mode === 'xhs') {
+      var api = xhsApi();
+      if (!api) return false;
+      self.enqueue(function () {
+        return api.setStorage({ key: STATE_KEY, data: json }).then(function (res) {
+          if (!res || res.errMsg !== 'setStorage:ok') throw new Error('storage-unconfirmed');
+        });
+      });
+      return true;
+    }
+    if (self.mode === 'memory') return false;
+    try {
+      window.localStorage.setItem(STATE_KEY, json);
+      return true;
+    } catch (err) {
+      if (BD.toast) BD.toast('存储空间不足，请先导出备份再继续添加');
+      return false;
+    }
+  };
+
+  storage.label = function () {
+    if (this.mode === 'xhs') return '小红书容器缓存（单个 key 1MB，总计 10MB）';
+    if (this.mode === 'memory') return '未连接持久存储（关闭后不保留，请先复制备份）';
+    return '浏览器本地存储';
+  };
+
+  BD.storage = storage;
+
+  function loadState() {
+    if (storage.pendingState) {
+      storage.hadState = true;
+      try {
+        return normalizeState(JSON.parse(storage.pendingState));
+      } catch (err) {
+        storage.readFailed = true;
+        storage.blockWrites = true;
+        return defaultState();
+      }
+    }
+    if (storage.mode === 'browser') {
+      try {
+        var raw = window.localStorage.getItem(LS_KEY);
+        if (!raw) return defaultState();
+        storage.hadState = true;
+        return normalizeState(JSON.parse(raw));
+      } catch (err) {
+        storage.readFailed = true;
+        storage.blockWrites = true;
+        return defaultState();
+      }
+    }
+    return defaultState();
+  }
+
+  function saveState() {
+    var json;
+    try {
+      json = JSON.stringify(state);
+    } catch (err) {
+      return false;
+    }
+    return storage.writeState(json);
+  }
+
+  BD.getState = function () { return state; };
+  BD.loadState = loadState;
+  BD.saveState = saveState;
+  BD.defaultState = defaultState;
+  BD.normalizeState = normalizeState;
+  BD.initState = function () {
+    state = loadState();
+    BD.state = state;
+    return state;
+  };
+  BD.replaceState = function (next) {
+    state = normalizeState(next);
+    BD.state = state;
+    saveState();
+    return state;
+  };
+
+  /* ---------- 图片处理 ---------- */
+  function dataUrlToImage(dataUrl) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('image-decode-failed')); };
+      img.src = dataUrl;
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(reader.error || new Error('read-failed')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function downscale(dataUrl, maxEdge, quality) {
+    return dataUrlToImage(dataUrl).then(function (img) {
+      var w = img.naturalWidth || img.width;
+      var h = img.naturalHeight || img.height;
+      if (!w || !h) return dataUrl;
+      var scale = Math.min(1, maxEdge / Math.max(w, h));
+      var cw = Math.max(1, Math.round(w * scale));
+      var ch = Math.max(1, Math.round(h * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return dataUrl;
+      ctx.fillStyle = '#0b1a26';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      var out = canvas.toDataURL('image/jpeg', quality);
+      return out.length < dataUrl.length ? out : dataUrl;
+    }).catch(function () { return dataUrl; });
+  }
+
+  BD.image = {
+    fromFile: function (file) {
+      if (!file) return Promise.reject(new Error('no-file'));
+      if (!/^image\//i.test(file.type || '')) return Promise.reject(new Error('not-image'));
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var raw = reader.result;
+          downscale(raw, 1400, 0.84).then(function (mid) {
+            if (mid.length <= 420000) return mid;
+            return downscale(mid, 1100, 0.72).then(function (small) {
+              if (small.length <= 900000) return small;
+              return downscale(small, 900, 0.62);
+            });
+          }).then(resolve).catch(function () { resolve(raw); });
+        };
+        reader.onerror = function () { reject(reader.error || new Error('read-failed')); };
+        reader.readAsDataURL(file);
+      });
+    },
+    fromUrl: function (url) {
+      if (!BD.http || !BD.http.getDataUrl) return Promise.reject(new Error('offline'));
+      return BD.http.getDataUrl(url);
+    },
+    downscale: downscale,
+    fromBlob: blobToDataUrl,
+    toDataUrl: blobToDataUrl
+  };
+
+  /* 联网能力由 05-net.js 或 05-net-offline.js 提供 */
+  BD.http = BD.http || null;
+
+  /* ---------- 提示 ---------- */
+  var toastTimer = null;
+  BD.toast = function (message) {
+    var node = BD.root && BD.root.querySelector('[data-role="toast"]');
+    if (!node) return;
+    node.textContent = message;
+    node.className = 'bd-toast is-visible';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      node.className = 'bd-toast';
+    }, 2800);
+  };
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 05-net.js ===== */
+/* 北斗杂货铺 · 联网增强：维基百科检索、图片取回、外链与下载
+ * 这个文件只进入「网页版」与「GitHub Pages 版」；离线小工具版会换成 05-net-offline.js。
+ */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+
+  /* 从网络取图并压缩成 data URL */
+  BD.http = {
+    getDataUrl: function (url) {
+      var safe = U.safeUrl(url);
+      if (!safe) return Promise.reject(new Error('bad-url'));
+      return fetch(safe, { mode: 'cors', credentials: 'omit' }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.blob();
+      }).then(function (blob) {
+        return BD.image.fromBlob(blob);
+      }).then(function (dataUrl) {
+        return BD.image.downscale(dataUrl, 1400, 0.84);
+      });
+    }
+  };
+
+  var latinPattern = /\(([A-Z][a-z]{2,} [a-z]{2,}(?: [a-z]{2,})?)\)/;
+
+  function guessLatin(text) {
+    var s = String(text || '');
+    var m = latinPattern.exec(s);
+    if (m) return m[1];
+    var m2 = /\b([A-Z][a-z]{2,} [a-z]{2,})\b/.exec(s);
+    return m2 ? m2[1] : '';
+  }
+
+  function wikiRequest(lang, query) {
+    var url = 'https://' + lang + '.wikipedia.org/w/api.php' +
+      '?action=query&format=json&origin=*' +
+      '&generator=search&gsrsearch=' + encodeURIComponent(query) +
+      '&gsrlimit=6&prop=extracts%7Cpageimages%7Cinfo&inprop=url' +
+      '&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=480';
+    return fetch(url, { credentials: 'omit' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (json) {
+      var pages = json && json.query && json.query.pages;
+      if (!pages) return [];
+      var list = [];
+      Object.keys(pages).forEach(function (key) {
+        var page = pages[key];
+        if (!page || page.missing !== undefined) return;
+        list.push({
+          index: typeof page.index === 'number' ? page.index : 999,
+          title: page.title || '',
+          extract: String(page.extract || '').replace(/\s+/g, ' ').trim(),
+          thumb: page.thumbnail && page.thumbnail.source ? page.thumbnail.source : '',
+          url: page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(page.title || '')),
+          lang: lang,
+          latin: guessLatin(page.extract || '')
+        });
+      });
+      list.sort(function (a, b) { return a.index - b.index; });
+      return list;
+    });
+  }
+
+  BD.wiki = {
+    search: function (query) {
+      var q = String(query || '').trim();
+      if (!q) return Promise.reject(new Error('empty'));
+      if (!BD.config.search) return Promise.reject(new Error('offline'));
+      return wikiRequest('zh', q).then(function (list) {
+        if (list.length) return list;
+        return wikiRequest('en', q);
+      }).then(function (list) {
+        if (!list.length) return wikiRequest('en', q);
+        return list;
+      });
+    }
+  };
+
+  BD.openExternal = function (url) {
+    var safe = U.safeUrl(url);
+    if (!safe) { BD.toast('没有可打开的链接'); return; }
+    if (BD.config.openExternal && typeof window.open === 'function') {
+      window.open(safe, '_blank', 'noopener');
+    } else {
+      BD.toast('离线版不跳转外链，可手动记下：' + safe);
+    }
+  };
+
+  BD.downloadJson = function (json, filename) {
+    if (!BD.config.download) return false;
+    if (typeof Blob === 'undefined' || !window.URL || !window.URL.createObjectURL) return false;
+    var blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    var url = window.URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || ('beidou-shop-' + U.today().replace(/-/g, '') + '.json');
+    (BD.root || document.body).appendChild(a);
+    a.click();
+    if (a.parentNode) a.parentNode.removeChild(a);
+    setTimeout(function () { window.URL.revokeObjectURL(url); }, 4000);
+    return true;
+  };
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 06-cloud.js ===== */
+/* 北斗杂货铺 · 线上同步（GitHub 共享图鉴）
+ * 站长在自己的设备上配置仓库 + fine-grained token，发布一次提交；
+ * 访客打开网页版时自动读取 data/site.json，只读浏览。
+ */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var CONFIG_KEY = 'beidou.sync.v1';
+  var DISMISS_KEY = 'beidou.sync.dismissed';
+  var SITE_APP = 'beidou-shop-site';
+
+  function readConfig() {
+    try {
+      var raw = window.localStorage.getItem(CONFIG_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function writeConfig(cfg) {
+    try {
+      window.localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function trimSlashes(value) {
+    return String(value || '').replace(/^\/+|\/+$/g, '');
+  }
+
+  function ensureSlash(value) {
+    var s = String(value || '');
+    if (!s) return '';
+    return /\/$/.test(s) ? s : s + '/';
+  }
+
+  function parseRepo(repo) {
+    var m = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(String(repo || '').trim());
+    return m ? { owner: m[1], name: m[2] } : null;
+  }
+
+  function deriveSiteBase(repo) {
+    var parsed = parseRepo(repo);
+    if (!parsed) return '';
+    var owner = parsed.owner.toLowerCase();
+    if (parsed.name.toLowerCase() === owner + '.github.io') {
+      return 'https://' + owner + '.github.io/';
+    }
+    return 'https://' + owner + '.github.io/' + parsed.name + '/';
+  }
+
+  function base64Utf8(text) {
+    if (window.TextEncoder) {
+      var bytes = new window.TextEncoder().encode(text);
+      var binary = '';
+      var step = 0x8000;
+      for (var i = 0; i < bytes.length; i += step) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+      }
+      return window.btoa(binary);
+    }
+    return window.btoa(window.unescape(window.encodeURIComponent(text)));
+  }
+
+  function parseImageData(dataUrl) {
+    var m = /^data:image\/([a-zA-Z0-9.+-]+);base64,([\s\S]+)$/.exec(String(dataUrl || ''));
+    if (!m) return null;
+    var type = m[1].toLowerCase();
+    var ext = type === 'jpeg' ? 'jpg' : type === 'svg+xml' ? 'svg' : type;
+    if (['jpg', 'png', 'webp', 'gif', 'svg'].indexOf(ext) < 0) ext = 'jpg';
+    return { base64: m[2].replace(/\s+/g, ''), ext: ext };
+  }
+
+  var cloud = {
+    enabled: true,
+    config: readConfig(),
+    remoteAvailable: null,
+    lastError: ''
+  };
+
+  cloud.getConfig = function () {
+    return this.config ? Object.assign({}, this.config) : null;
+  };
+
+  cloud.saveConfig = function (cfg) {
+    var next = {
+      repo: String(cfg.repo || '').trim(),
+      branch: String(cfg.branch || 'main').trim() || 'main',
+      token: String(cfg.token || '').trim(),
+      siteBase: String(cfg.siteBase || '').trim(),
+      dataPath: trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json',
+      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos'
+    };
+    this.config = next;
+    if (!writeConfig(next)) {
+      if (BD.toast) BD.toast('同步配置保存失败，浏览器存储可能已满');
+    }
+    return next;
+  };
+
+  cloud.clearConfig = function () {
+    this.config = null;
+    this.remoteAvailable = null;
+    try {
+      window.localStorage.removeItem(CONFIG_KEY);
+      window.localStorage.removeItem(DISMISS_KEY);
+    } catch (err) {}
+  };
+
+  cloud.isPublisher = function () {
+    return !!(this.config && this.config.token);
+  };
+
+  cloud.normalized = function () {
+    var cfg = this.config || {};
+    var repo = String(cfg.repo || '').trim();
+    if (!parseRepo(repo)) throw new Error('请填写正确的仓库，例如 winni/beidou-shop');
+    var branch = String(cfg.branch || 'main').trim() || 'main';
+    var siteBase = ensureSlash(cfg.siteBase || deriveSiteBase(repo));
+    return {
+      repo: repo,
+      branch: branch,
+      token: String(cfg.token || '').trim(),
+      siteBase: siteBase,
+      dataPath: trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json',
+      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos'
+    };
+  };
+
+  function gh(config, method, path, body) {
+    var headers = {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (config.token) headers.Authorization = 'Bearer ' + config.token;
+    var options = { method: method, headers: headers };
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+    return fetch('https://api.github.com/repos/' + config.repo + path, options).then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch (err) {
+          data = { message: text };
+        }
+        if (!res.ok) {
+          var message = data && data.message ? data.message : '请求失败';
+          if (res.status === 401) message = 'token 无效或已过期';
+          if (res.status === 403) message = '没有权限（token 需要 Contents: Read and write）';
+          if (res.status === 404) message = '仓库或分支不存在，或 token 没有访问权限';
+          throw new Error('GitHub ' + res.status + ' · ' + message);
+        }
+        return data;
+      });
+    });
+  }
+
+  /**
+   * 发布当前内容到 GitHub。
+   * 所有照片一次性写成 blob，文字与索引合成一个提交。
+   */
+  cloud.publish = function (onProgress) {
+    var self = this;
+    var config;
+    try {
+      config = this.normalized();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    if (!config.token) return Promise.reject(new Error('发布需要 GitHub token'));
+    var report = function (text) {
+      if (onProgress) onProgress(text);
+    };
+
+    var state = BD.getState();
+    var knownPhotos = (state.meta && state.meta.publishedPhotos) || {};
+    var newPhotos = {};
+    var photoIds = [];
+    ['specimens', 'books', 'goods'].forEach(function (key) {
+      (state[key] || []).forEach(function (item) {
+        if (item && item.photoId && BD.photos.data[item.photoId] && photoIds.indexOf(item.photoId) < 0) {
+          photoIds.push(item.photoId);
+        }
+      });
+    });
+
+    var parentSha = '';
+    var baseTree = '';
+    var photoUrls = {};
+    var treeEntries = [];
+
+    report('读取仓库 ' + config.repo + '…');
+    return gh(config, 'GET', '/git/ref/heads/' + config.branch.split('/').map(encodeURIComponent).join('/'))
+      .then(function (ref) {
+        parentSha = ref && ref.object && ref.object.sha;
+        if (!parentSha) throw new Error('读不到分支最新提交');
+        return gh(config, 'GET', '/git/commits/' + parentSha);
+      })
+      .then(function (commit) {
+        baseTree = commit && commit.tree && commit.tree.sha;
+        if (!baseTree) throw new Error('读不到仓库目录树');
+        var chain = Promise.resolve();
+        photoIds.forEach(function (id, index) {
+          chain = chain.then(function () {
+            if (knownPhotos[id]) {
+              photoUrls[id] = config.siteBase + knownPhotos[id];
+              return null;
+            }
+            var parsed = parseImageData(BD.photos.data[id]);
+            if (!parsed) return null;
+            report('上传照片 ' + (index + 1) + ' / ' + photoIds.length + '…');
+            return gh(config, 'POST', '/git/blobs', { content: parsed.base64, encoding: 'base64' }).then(function (blob) {
+              var path = config.photosDir + '/' + id + '.' + parsed.ext;
+              treeEntries.push({ path: path, mode: '100644', type: 'blob', sha: blob.sha });
+              photoUrls[id] = config.siteBase + path;
+              newPhotos[id] = path;
+            });
+          });
+        });
+        return chain;
+      })
+      .then(function () {
+        report('生成图鉴数据…');
+        var publishedAt = new Date().toISOString();
+        var published = JSON.parse(JSON.stringify(state));
+        published.ui = { lastPage: 'home', coverSeen: false };
+        published.meta = Object.assign({}, published.meta || {}, {
+          publishedAt: publishedAt,
+          source: 'github'
+        });
+        delete published.meta.publishedPhotos;
+        delete published.meta.changedAt;
+        ['specimens', 'books', 'goods'].forEach(function (key) {
+          published[key] = (published[key] || []).map(function (item) {
+            var copy = Object.assign({}, item);
+            if (copy.photoId && photoUrls[copy.photoId]) copy.photoUrl = photoUrls[copy.photoId];
+            delete copy.photoId;
+            return copy;
+          });
+        });
+        var payload = {
+          app: SITE_APP,
+          version: 1,
+          publishedAt: publishedAt,
+          state: published
+        };
+        var json = JSON.stringify(payload);
+        return gh(config, 'POST', '/git/blobs', {
+          content: base64Utf8(json),
+          encoding: 'base64'
+        }).then(function (blob) {
+          treeEntries.push({ path: config.dataPath, mode: '100644', type: 'blob', sha: blob.sha });
+          report('写入提交…');
+          return gh(config, 'POST', '/git/trees', { base_tree: baseTree, tree: treeEntries });
+        }).then(function (tree) {
+          return gh(config, 'POST', '/git/commits', {
+            message: 'beidou-shop: publish ' + publishedAt,
+            tree: tree.sha,
+            parents: [parentSha]
+          });
+        }).then(function (commit) {
+          return gh(config, 'PATCH', '/git/refs/heads/' + config.branch.split('/').map(encodeURIComponent).join('/'), {
+            sha: commit.sha,
+            force: false
+          }).then(function () {
+            var localMeta = Object.assign({}, BD.getState().meta || {});
+            localMeta.publishedAt = publishedAt;
+            localMeta.source = 'github';
+            localMeta.changedAt = '';
+            localMeta.publishedPhotos = Object.assign({}, knownPhotos, newPhotos);
+            BD.getState().meta = localMeta;
+            BD.localChanged = false;
+            BD.saveState();
+            self.remoteAvailable = null;
+            self.lastError = '';
+            return {
+              publishedAt: publishedAt,
+              commit: commit.sha,
+              photos: photoIds.length,
+              uploaded: Object.keys(newPhotos).length,
+              siteBase: config.siteBase,
+              dataPath: config.dataPath
+            };
+          });
+        });
+      })
+      .catch(function (err) {
+        self.lastError = err && err.message ? err.message : String(err);
+        throw err;
+      });
+  };
+
+  cloud.fetchRemote = function () {
+    var cfg = this.config || {};
+    var dataPath = trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json';
+    var candidates = [];
+    candidates.push('./' + dataPath);
+    if (cfg.siteBase) candidates.push(ensureSlash(cfg.siteBase) + dataPath);
+    if (parseRepo(cfg.repo)) {
+      candidates.push('https://raw.githubusercontent.com/' + cfg.repo + '/' + (cfg.branch || 'main') + '/' + dataPath);
+    }
+    var seen = {};
+    var urls = [];
+    candidates.forEach(function (url) {
+      if (!url || seen[url]) return;
+      seen[url] = true;
+      urls.push(url);
+    });
+
+    function attempt(index) {
+      if (index >= urls.length) return Promise.resolve(null);
+      var url = urls[index];
+      var bust = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now();
+      return fetch(bust, { cache: 'no-store', credentials: 'omit' }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }).then(function (data) {
+        if (!data || data.app !== SITE_APP || !data.state) throw new Error('格式不匹配');
+        return data;
+      }).catch(function () {
+        return attempt(index + 1);
+      });
+    }
+    return attempt(0);
+  };
+
+  cloud.applyRemote = function (payload) {
+    if (!payload || !payload.state) return false;
+    var current = BD.getState();
+    var next = payload.state;
+    next.meta = Object.assign({}, next.meta || {}, {
+      publishedAt: payload.publishedAt || '',
+      source: 'github',
+      remote: true
+    });
+    if (current && current.meta && current.meta.publishedPhotos) {
+      next.meta.publishedPhotos = current.meta.publishedPhotos;
+    }
+    next.ui = Object.assign({}, next.ui || {}, {
+      lastPage: 'home',
+      coverSeen: current && current.ui ? !!current.ui.coverSeen : false
+    });
+    BD.replaceState(next);
+    this.remoteAvailable = null;
+    try {
+      window.localStorage.removeItem(DISMISS_KEY);
+    } catch (err) {}
+    BD.refresh();
+    BD.setPage('home');
+    return true;
+  };
+
+  cloud.dismiss = function () {
+    var payload = this.remoteAvailable;
+    if (payload && payload.publishedAt) {
+      try {
+        window.localStorage.setItem(DISMISS_KEY, payload.publishedAt);
+      } catch (err) {}
+    }
+    this.remoteAvailable = null;
+    BD.refresh();
+  };
+
+  cloud.autoLoad = function () {
+    var self = this;
+    if (!this.enabled) return Promise.resolve();
+    if (BD.storage && BD.storage.mode === 'xhs') return Promise.resolve();
+    return this.fetchRemote().then(function (payload) {
+      if (!payload) return;
+      var local = BD.getState();
+      var localAt = local && local.meta ? local.meta.publishedAt || '' : '';
+      var remoteAt = payload.publishedAt || '';
+      var readOnly = !!(BD.readOnly && BD.readOnly());
+      var fromRemote = !!localAt;
+      if (!BD.storage.hadState || (readOnly && fromRemote)) {
+        self.applyRemote(payload);
+        return;
+      }
+      if (!localAt || (remoteAt && remoteAt > localAt)) {
+        var dismissed = '';
+        try {
+          dismissed = window.localStorage.getItem(DISMISS_KEY) || '';
+        } catch (err) {}
+        if (dismissed && dismissed === remoteAt) return;
+        self.remoteAvailable = payload;
+        BD.refresh();
+      }
+    }).catch(function () {});
+  };
+
+  BD.cloud = cloud;
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 10-shell.js ===== */
+/* 北斗杂货铺 · shell：页面骨架、导航、弹窗、帷幕 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+
+  function icon(path, extra) {
+    return '<svg class="bd-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + path + '</svg>';
+  }
+
+  BD.ICON = {
+    search: icon('<circle cx="11" cy="11" r="6.4"/><path d="M16 16l4.2 4.2"/>'),
+    gear: icon('<circle cx="12" cy="12" r="3.1"/><path d="M12 3.2v2.1M12 18.7v2.1M4.8 7.8l1.8 1M17.4 15.2l1.8 1M4.8 16.2l1.8-1M17.4 8.8l1.8-1M3.2 12h2.1M18.7 12h2.1"/>'),
+    plus: icon('<path d="M12 5v14M5 12h14"/>'),
+    close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
+    arrow: icon('<path d="M5 12h13M13 6l6 6-6 6"/>'),
+    back: icon('<path d="M19 12H6M11 18l-6-6 6-6"/>'),
+    book: icon('<path d="M4 5.5c2.6-1 5.8-1 8 .5v13c-2.2-1.5-5.4-1.5-8-.5z"/><path d="M12 6c2.2-1.5 5.4-1.5 8-.5v13c-2.6-1-5.8-1-8 .5z"/>'),
+    specimen: icon('<path d="M12 21c5 0 8-3.2 8-7.5C20 8.4 16 4 12 3 8 4 4 8.4 4 13.5 4 17.8 7 21 12 21z"/><path d="M12 8.2c-1.7 1-2.8 2.6-2.8 4.6 0 2.4 1.4 4.1 2.8 5.2 1.4-1.1 2.8-2.8 2.8-5.2 0-2-1.1-3.6-2.8-4.6z"/>'),
+    shelf: icon('<path d="M4 4h16M4 4v16M20 4v16M4 12h16M7 8h3M14 8h3M7 16h3M14 16h3"/>'),
+    home: icon('<path d="M4 11l8-7 8 7"/><path d="M6.5 9.8V20h11V9.8"/>'),
+    edit: icon('<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M13.5 5.5l4 4"/>'),
+    trash: icon('<path d="M4.5 7h15M9 7V4.6h6V7M6.6 7l.9 12.4h9l.9-12.4M10 11v5M14 11v5"/>'),
+    camera: icon('<path d="M4 8.5h3l1.6-2.3h6.8L17 8.5h3v11H4z"/><circle cx="12" cy="13.6" r="3.2"/>'),
+    upload: icon('<path d="M12 17V5M7 10l5-5 5 5"/><path d="M4 19h16"/>'),
+    link: icon('<path d="M10 14a4 4 0 0 0 5.6 0l2.6-2.6a4 4 0 1 0-5.7-5.7L11 7.2"/><path d="M14 10a4 4 0 0 0-5.6 0l-2.6 2.6a4 4 0 1 0 5.7 5.7l1.5-1.5"/>'),
+    star: icon('<path d="M12 3.4l2.3 5.4 5.9.5-4.5 3.9 1.4 5.8-5.1-3.1-5.1 3.1 1.4-5.8L4.2 9.3l5.9-.5z"/>'),
+    wave: icon('<path d="M3 9c2 0 3-2 5.5-2S11 9 13 9s2.5-2 5-2M3 14c2 0 3-2 5.5-2S11 14 13 14s2.5-2 5-2M3 19c2 0 3-2 5.5-2S11 19 13 19s2.5-2 5-2"/>'),
+    note: icon('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8.5 9h7M8.5 12.6h5"/>'),
+    feather: icon('<path d="M20 4c-6.5 0-11 4.5-11 10v4l-4 2"/><path d="M20 4c0 5.5-4.5 10-10 10"/><path d="M9 14l-5-1"/>'),
+    check: icon('<path d="M5 12.5l4.5 4.5L19 7"/>'),
+    download: icon('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>'),
+    image: icon('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.8-4.4 3.4 3 2.6-2.4 4.2 3.8"/>'),
+    compass: icon('<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-2 4.4-4.4 2 2-4.4z"/>'),
+    coin: icon('<circle cx="12" cy="12" r="8"/><path d="M9 9.5h6M9 12h6M12 9.5v6"/>')
+  };
+
+  var SHELL = [
+    '<div class="bd-app" data-role="app" data-page="home">',
+    '  <div class="bd-sky" aria-hidden="true">',
+    '    <div class="bd-sky__stars"></div>',
+    '    <div class="bd-sky__moon"></div>',
+    '    <div class="bd-sky__glow"></div>',
+    '  </div>',
+    '  <header class="bd-top">',
+    '    <button class="bd-brand" data-act="page" data-page="home" title="回到主页">',
+    '      <span class="bd-brand__mark" data-role="brand-mark"></span>',
+    '      <span class="bd-brand__text"><b>北斗杂货铺</b><i>BEIDOU CURIO &amp; ATLAS</i></span>',
+    '    </button>',
+    '    <nav class="bd-nav" aria-label="板块">',
+    '      <button class="bd-nav__item" data-act="page" data-page="home"><span class="bd-nav__icon">' + BD.ICON.home + '</span>主页</button>',
+    '      <button class="bd-nav__item" data-act="page" data-page="specimens"><span class="bd-nav__icon">' + BD.ICON.specimen + '</span>标本馆</button>',
+    '      <button class="bd-nav__item" data-act="page" data-page="study"><span class="bd-nav__icon">' + BD.ICON.book + '</span>书房</button>',
+    '      <button class="bd-nav__item" data-act="page" data-page="shelf"><span class="bd-nav__icon">' + BD.ICON.shelf + '</span>货架</button>',
+    '    </nav>',
+    '    <div class="bd-top__tools">',
+    '      <button class="bd-iconbtn bd-publishbtn" data-act="quick-publish" data-role="publish-btn" title="发布到线上" aria-label="发布到线上" hidden>' + BD.ICON.upload + '<span class="bd-publishbtn__dot" data-role="publish-dot" hidden></span></button>',
+    '      <button class="bd-iconbtn" data-act="focus-search" title="搜索" aria-label="搜索">' + BD.ICON.search + '</button>',
+    '      <button class="bd-iconbtn" data-act="open-settings" title="备份与设置" aria-label="备份与设置">' + BD.ICON.gear + '</button>',
+    '    </div>',
+    '  </header>',
+    '  <div class="bd-scroll" data-role="scroll">',
+    '    <section class="bd-page" data-view="home" aria-label="主页"></section>',
+    '    <section class="bd-page" data-view="specimens" aria-label="标本馆"></section>',
+    '    <section class="bd-page" data-view="study" aria-label="书房"></section>',
+    '    <section class="bd-page" data-view="shelf" aria-label="货架"></section>',
+    '    <footer class="bd-foot">',
+    '      <span class="bd-foot__line"></span>',
+    '      <span>北斗杂货铺 · 记录潮汐、星图与手作</span>',
+    '      <span class="bd-foot__line"></span>',
+    '    </footer>',
+    '  </div>',
+    '  <div class="bd-modal-root" data-role="modal-root"></div>',
+    '  <div class="bd-toast" data-role="toast" role="status" aria-live="polite"></div>',
+    '</div>'
+  ].join('\n');
+
+  var CURTAIN = [
+    '<div class="bd-curtain" data-role="curtain">',
+    '  <div class="bd-curtain__sky" aria-hidden="true">',
+    '    <span class="bd-curtain__star" style="left:12%;top:18%"></span>',
+    '    <span class="bd-curtain__star" style="left:26%;top:9%"></span>',
+    '    <span class="bd-curtain__star" style="left:38%;top:23%"></span>',
+    '    <span class="bd-curtain__star" style="left:72%;top:12%"></span>',
+    '    <span class="bd-curtain__star" style="left:86%;top:26%"></span>',
+    '    <span class="bd-curtain__star" style="left:63%;top:33%"></span>',
+    '    <span class="bd-curtain__star bd-curtain__star--big" style="left:82%;top:8%"></span>',
+    '  </div>',
+    '  <div class="bd-curtain__valance"></div>',
+    '  <div class="bd-curtain__panel bd-curtain__panel--l"></div>',
+    '  <div class="bd-curtain__panel bd-curtain__panel--r"></div>',
+    '  <div class="bd-curtain__intro">',
+    '    <div class="bd-curtain__constellation" data-role="constellation" aria-hidden="true"></div>',
+    '    <p class="bd-curtain__kicker">EST. 2026 · A SMALL SHOP UNDER THE BIG DIPPER</p>',
+    '    <h1 class="bd-curtain__title">北斗杂货铺</h1>',
+    '    <p class="bd-curtain__lead">这里是北斗杂货铺，<br>和她收录的图鉴。</p>',
+    '    <div class="bd-curtain__ornament" aria-hidden="true"><span></span><b>✦</b><span></span></div>',
+    '    <p class="bd-curtain__sub">标本 · 科普 · 绘画 · 手作</p>',
+    '    <button class="bd-btn bd-btn--gold" data-act="open-curtain">拉开帷幕</button>',
+    '    <button class="bd-curtain__skip" data-act="open-curtain">跳过引言</button>',
+    '  </div>',
+    '</div>'
+  ].join('\n');
+
+  var MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true">' +
+    '<circle cx="32" cy="32" r="30" fill="#0b2431"/>' +
+    '<circle cx="32" cy="32" r="30" fill="none" stroke="#d8b46a" stroke-opacity="0.55"/>' +
+    '<g stroke="#d8b46a" stroke-width="1.2" fill="none" stroke-opacity="0.8">' +
+    '<path d="M14 22 L24 16 L34 21 L43 14 L52 19"/></g>' +
+    '<g fill="#f4e7c8">' +
+    '<circle cx="14" cy="22" r="2.4"/><circle cx="24" cy="16" r="1.8"/><circle cx="34" cy="21" r="2.1"/>' +
+    '<circle cx="43" cy="14" r="1.6"/><circle cx="52" cy="19" r="2.2"/></g>' +
+    '<path d="M12 44 C 22 38 30 48 40 43 C 47 39.5 52 41 54 43" fill="none" stroke="#7fc7bd" stroke-width="1.4" stroke-opacity="0.8"/>' +
+    '<path d="M12 49 C 22 43 30 53 40 48 C 47 44.5 52 46 54 48" fill="none" stroke="#7fc7bd" stroke-width="1.2" stroke-opacity="0.45"/>' +
+    '</svg>';
+
+  BD.markSvg = MARK_SVG;
+
+  var CONSTELLATION = '<svg viewBox="0 0 320 96" aria-hidden="true">' +
+    '<g stroke="#d8b46a" stroke-width="1" fill="none" opacity="0.75">' +
+    '<path d="M18 62 L74 38 L128 54 L182 28 L238 46 L286 22"/></g>' +
+    '<g fill="#f4e7c8">' +
+    '<circle cx="18" cy="62" r="2.6"/><circle cx="74" cy="38" r="1.9"/><circle cx="128" cy="54" r="2.4"/>' +
+    '<circle cx="182" cy="28" r="1.7"/><circle cx="238" cy="46" r="2.2"/><circle cx="286" cy="22" r="1.8"/>' +
+    '</g>' +
+    '<g fill="none" stroke="#9fd8cb" stroke-width="1" opacity="0.45">' +
+    '<circle cx="182" cy="28" r="7"/></g>' +
+    '</svg>';
+
+  /* ---------- 动作注册 ---------- */
+  BD.actions = {};
+
+  BD.on = function (name, fn) {
+    BD.actions[name] = fn;
+  };
+
+  /* ---------- 弹窗 ---------- */
+  var modalState = { open: false, onClose: null };
+
+  BD.modal = {
+    open: function (opts) {
+      var root = BD.modalRoot();
+      if (!root) return null;
+      var o = opts || {};
+      var size = o.size === 'wide' ? ' bd-modal__panel--wide' : (o.size === 'small' ? ' bd-modal__panel--small' : '');
+      root.innerHTML = [
+        '<div class="bd-modal" data-role="modal">',
+        '  <div class="bd-modal__backdrop" data-act="close-modal"></div>',
+        '  <div class="bd-modal__panel' + size + '" role="dialog" aria-modal="true" aria-label="' + U.attr(o.title || '详情') + '">',
+        '    <header class="bd-modal__head">',
+        '      <div class="bd-modal__titles">',
+        o.kicker ? '        <p class="bd-modal__kicker">' + U.esc(o.kicker) + '</p>' : '',
+        '        <h2 class="bd-modal__title">' + U.esc(o.title || '') + '</h2>',
+        '      </div>',
+        '      <button class="bd-iconbtn bd-iconbtn--ghost" data-act="close-modal" aria-label="关闭">' + BD.ICON.close + '</button>',
+        '    </header>',
+        '    <div class="bd-modal__body" data-role="modal-body">' + (o.body || '') + '</div>',
+        o.footer ? '    <footer class="bd-modal__foot">' + o.footer + '</footer>' : '',
+        '  </div>',
+        '</div>'
+      ].join('\n');
+      modalState.open = true;
+      modalState.onClose = o.onClose || null;
+      var panel = root.querySelector('.bd-modal__panel');
+      if (panel) {
+        var focusable = panel.querySelector('input, textarea, button:not([data-act="close-modal"])');
+        if (focusable) {
+          setTimeout(function () { try { focusable.focus(); } catch (e) {} }, 60);
+        }
+      }
+      return root.querySelector('.bd-modal');
+    },
+    close: function () {
+      if (!modalState.open) return;
+      var root = BD.modalRoot();
+      if (root) root.innerHTML = '';
+      modalState.open = false;
+      if (modalState.onClose) {
+        var cb = modalState.onClose;
+        modalState.onClose = null;
+        try { cb(); } catch (err) {}
+      }
+    },
+    isOpen: function () { return modalState.open; }
+  };
+
+  BD.modalRoot = function () {
+    return BD.root ? BD.root.querySelector('[data-role="modal-root"]') : null;
+  };
+
+  /* ---------- 壳 ---------- */
+  BD.shellHtml = SHELL;
+  BD.curtainHtml = CURTAIN;
+
+  BD.mountShell = function (root) {
+    root.innerHTML = SHELL + CURTAIN;
+    var mark = root.querySelector('[data-role="brand-mark"]');
+    if (mark) mark.innerHTML = MARK_SVG;
+    var constellation = root.querySelector('[data-role="constellation"]');
+    if (constellation) constellation.innerHTML = CONSTELLATION;
+    if (BD.state.ui.coverSeen) {
+      var curtain = root.querySelector('[data-role="curtain"]');
+      if (curtain) curtain.setAttribute('hidden', 'hidden');
+    }
+    BD.setPage('home', true);
+  };
+
+  BD.setPage = function (page, silent) {
+    var names = ['home', 'specimens', 'study', 'shelf'];
+    var next = names.indexOf(page) >= 0 ? page : 'home';
+    var app = BD.root && BD.root.querySelector('[data-role="app"]');
+    if (!app) return;
+    app.setAttribute('data-page', next);
+    U.qa(app, '.bd-nav__item').forEach(function (btn) {
+      var active = btn.getAttribute('data-page') === next;
+      btn.className = 'bd-nav__item' + (active ? ' is-active' : '');
+      btn.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    U.qa(app, '.bd-page').forEach(function (section) {
+      var active = section.getAttribute('data-view') === next;
+      section.className = 'bd-page' + (active ? ' is-active' : '');
+      if (active && !silent) {
+        section.classList.remove('is-turning');
+        /* 触发一次翻页动画 */
+        void section.offsetWidth;
+        section.classList.add('is-turning');
+      }
+    });
+    var scroll = app.querySelector('[data-role="scroll"]');
+    if (scroll) scroll.scrollTop = 0;
+    BD.state.ui.lastPage = next;
+    BD.saveState();
+    BD.renderPage(next);
+  };
+
+  function safeRender(fn) {
+    try {
+      fn();
+    } catch (err) {
+      if (window.console && window.console.error) window.console.error('[beidou-shop] render failed', err);
+      if (BD.toast) BD.toast('这一页没有画好，可以刷新后再试');
+    }
+  }
+
+  BD.renderPage = function (page) {
+    if (page === 'home' && BD.renderHome) safeRender(BD.renderHome);
+    if (page === 'specimens' && BD.renderSpecimens) safeRender(BD.renderSpecimens);
+    if (page === 'study' && BD.renderStudy) safeRender(BD.renderStudy);
+    if (page === 'shelf' && BD.renderShelf) safeRender(BD.renderShelf);
+  };
+
+  BD.refresh = function () {
+    if (BD.renderHome) safeRender(BD.renderHome);
+    if (BD.renderSpecimens) safeRender(BD.renderSpecimens);
+    if (BD.renderStudy) safeRender(BD.renderStudy);
+    if (BD.renderShelf) safeRender(BD.renderShelf);
+  };
+
+  /* ---------- 共用的小组件 ---------- */
+  BD.coverHtml = function (rec, opts) {
+    var o = opts || {};
+    var label = rec.name || rec.title || '待收录';
+    var src = BD.photoSrc(rec);
+    return '<div class="bd-cover' + (o.className ? ' ' + o.className : '') + '">' +
+      '<img src="' + U.attr(src) + '" alt="' + U.attr(label) + '" loading="lazy" draggable="false">' +
+      (o.badge ? '<span class="bd-cover__badge">' + U.esc(o.badge) + '</span>' : '') +
+      '</div>';
+  };
+
+  BD.photoSrc = function (rec) {
+    if (rec && rec.photoId && BD.photos.data[rec.photoId]) return BD.photos.data[rec.photoId];
+    if (rec && rec.photoUrl) return rec.photoUrl;
+    return BD.util.placeholder(rec && (rec.name || rec.title) || '待收录', rec && rec.id);
+  };
+
+  BD.tagHtml = function (tags, max) {
+    var list = (tags || []).slice(0, max || 6);
+    return list.map(function (tag) {
+      return '<span class="bd-tag">' + U.esc(tag) + '</span>';
+    }).join('');
+  };
+
+  BD.emptyHtml = function (title, text, actionLabel, action) {
+    return '<div class="bd-empty">' +
+      '<div class="bd-empty__art">' + BD.ICON.wave + '</div>' +
+      '<h3>' + U.esc(title) + '</h3>' +
+      '<p>' + U.esc(text) + '</p>' +
+      (actionLabel ? '<button class="bd-btn bd-btn--ghost" data-act="' + U.attr(action) + '">' + U.esc(actionLabel) + '</button>' : '') +
+      '</div>';
+  };
+
+  BD.fieldHtml = function (label, valueHtml) {
+    return '<div class="bd-field"><dt>' + U.esc(label) + '</dt><dd>' + valueHtml + '</dd></div>';
+  };
+
+  /* 光点背景，增加星空的呼吸感 */
+  BD.starfieldHtml = function (count) {
+    var n = count || 40;
+    var parts = [];
+    for (var i = 0; i < n; i += 1) {
+      var left = (i * 37 + 13) % 100;
+      var top = (i * 53 + 7) % 100;
+      var size = i % 5 === 0 ? 2.4 : 1.4;
+      var delay = ((i * 7) % 10) / 10;
+      parts.push('<span class="bd-dot" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;height:' + size + 'px;animation-delay:' + delay + 's"></span>');
+    }
+    return parts.join('');
+  };
+
+  BD.on('close-modal', function () {
+    BD.modal.close();
+  });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 20-home.js ===== */
+/* 北斗杂货铺 · 主页：书架、搜索、备忘录、随笔 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+
+  var NOTE_COLORS = ['#f4e3bd', '#cfe8de', '#cfdff0', '#f0d9d2'];
+  BD.noteColors = NOTE_COLORS;
+
+  var BIG_DIPPER = '<svg class="bd-bigdipper" viewBox="0 0 520 260" aria-hidden="true">' +
+    '<defs><radialGradient id="bd-star-glow" cx="0.5" cy="0.5" r="0.5">' +
+    '<stop offset="0" stop-color="#f6eccd" stop-opacity="0.9"/><stop offset="1" stop-color="#f6eccd" stop-opacity="0"/></radialGradient></defs>' +
+    '<g stroke="#d8b46a" stroke-width="1.1" fill="none" stroke-opacity="0.55">' +
+    '<path d="M52 176 L142 118 L246 150 L352 92 L440 128 L482 78"/></g>' +
+    '<g fill="#f6eccd">' +
+    '<circle cx="52" cy="176" r="3.6"/><circle cx="142" cy="118" r="2.8"/><circle cx="246" cy="150" r="3.2"/>' +
+    '<circle cx="352" cy="92" r="2.6"/><circle cx="440" cy="128" r="3.8"/><circle cx="482" cy="78" r="2.4"/>' +
+    '</g>' +
+    '<circle cx="482" cy="78" r="16" fill="url(#bd-star-glow)"/>' +
+    '</svg>';
+
+  function bookCounts() {
+    var st = BD.getState();
+    return {
+      specimens: st.specimens.length,
+      books: st.books.length,
+      goods: st.goods.length,
+      notes: st.notes.length,
+      essays: st.essays.length
+    };
+  }
+
+  BD.renderHome = function () {
+    var section = BD.root && BD.root.querySelector('[data-view="home"]');
+    if (!section) return;
+    var st = BD.getState();
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var c = bookCounts();
+    var syncBanner = '';
+    if (BD.cloud && BD.cloud.remoteAvailable) {
+      var incoming = BD.cloud.remoteAvailable;
+      syncBanner = '<div class="bd-syncbar">' +
+        '<span class="bd-syncbar__dot" aria-hidden="true"></span>' +
+        '<p>线上图鉴有更新 · ' + U.esc(String(incoming.publishedAt || '').slice(0, 16).replace('T', ' ')) + '</p>' +
+        '<button class="bd-btn bd-btn--small bd-btn--gold" data-act="sync-apply">载入线上</button>' +
+        '<button class="bd-iconbtn bd-iconbtn--ghost bd-syncbar__close" data-act="sync-dismiss" aria-label="忽略这次更新">' + BD.ICON.close + '</button>' +
+        '</div>';
+    }
+    var shelfCards = [
+      {
+        page: 'specimens', kicker: 'HERBARIUM & SPECIMENS', title: '标本馆',
+        desc: '照片、物种名与一次观察的全部注脚。',
+        count: c.specimens, unit: '份档案', tone: 'sea', mark: BD.ICON.specimen,
+        tags: ['物种', '栖息地', '观察记录']
+      },
+      {
+        page: 'study', kicker: 'READING ROOM', title: '书房',
+        desc: '科普与绘画教程，一页一页读过去。',
+        count: c.books, unit: '本册子', tone: 'dusk', mark: BD.ICON.book,
+        tags: ['科普', '绘画教程']
+      },
+      {
+        page: 'shelf', kicker: 'THE SHELF', title: '货架',
+        desc: '手作周边的规格、成本与一点点利润。',
+        count: c.goods, unit: '件周边', tone: 'amber', mark: BD.ICON.shelf,
+        tags: ['规格', '成本', '手作']
+      }
+    ];
+
+    var booksHtml = shelfCards.map(function (book) {
+      return '<button class="bd-book bd-book--' + book.tone + '" data-act="page" data-page="' + book.page + '">' +
+        '<span class="bd-book__spine">' +
+        '<span class="bd-book__mark">' + book.mark + '</span>' +
+        '<span class="bd-book__title">' + U.esc(book.title) + '</span>' +
+        '<span class="bd-book__count">' + book.count + ' ' + U.esc(book.unit) + '</span>' +
+        '</span>' +
+        '<span class="bd-book__face">' +
+        '<span class="bd-book__face-top"><span class="bd-book__face-kicker">' + U.esc(book.kicker) + '</span>' +
+        '<span class="bd-book__face-title">' + U.esc(book.title) + '</span>' +
+        '<span class="bd-book__face-desc">' + U.esc(book.desc) + '</span></span>' +
+        '<span class="bd-book__face-foot">' + book.tags.map(function (t) { return '<i>' + U.esc(t) + '</i>'; }).join('') +
+        '<b>' + BD.ICON.arrow + '</b></span>' +
+        '</span>' +
+        '</button>';
+    }).join('');
+
+    var notesHtml = st.notes.slice().sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    }).map(function (note, index) {
+      var color = NOTE_COLORS[typeof note.color === 'number' ? note.color % NOTE_COLORS.length : index % NOTE_COLORS.length];
+      return '<article class="bd-note" style="background:' + color + '">' +
+        '<div class="bd-note__pin" aria-hidden="true"></div>' +
+        '<p class="bd-note__text">' + U.esc(note.text) + '</p>' +
+        '<footer class="bd-note__foot"><time>' + U.esc(U.fromNow(note.createdAt)) + '</time>' +
+        (ro ? '' : '<span class="bd-note__acts">' +
+        '<button class="bd-mini" data-act="edit-note" data-id="' + U.attr(note.id) + '">改</button>' +
+        '<button class="bd-mini" data-act="delete-note" data-id="' + U.attr(note.id) + '">撕</button>' +
+        '</span>') + '</footer></article>';
+    }).join('');
+
+    var essaysHtml = st.essays.slice().sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    }).map(function (essay) {
+      return '<article class="bd-essay" data-act="open-essay" data-id="' + U.attr(essay.id) + '" tabindex="0" role="button">' +
+        '<p class="bd-essay__date">' + U.esc(U.dateLabel(essay.createdAt)) + '</p>' +
+        '<h3>' + U.esc(essay.title || '无题') + '</h3>' +
+        '<p class="bd-essay__excerpt">' + U.esc(U.clampText(essay.text, 90)) + '</p>' +
+        '<span class="bd-essay__more">读下去 ' + BD.ICON.arrow + '</span>' +
+        '</article>';
+    }).join('');
+
+    section.innerHTML = [
+      '<div class="bd-home">',
+      syncBanner,
+      '  <section class="bd-hero">',
+      '    <div class="bd-hero__art" aria-hidden="true">' + BIG_DIPPER + '</div>',
+      '    <p class="bd-kicker"><span></span>A CABINET OF CURIOSITIES BY THE SEA<span></span></p>',
+      '    <h1 class="bd-hero__title">北斗杂货铺</h1>',
+      '    <p class="bd-hero__lead">这里是北斗杂货铺，<br>和她收录的图鉴。</p>',
+      '    <p class="bd-hero__note">把标本、书页、手作与一些夜晚，收进同一间临海的屋子。' + (ro ? ' 当前为访客浏览视图。' : '') + '</p>',
+      '    <ul class="bd-hero__stats">',
+      '      <li><b>' + c.specimens + '</b><span>份标本档案</span></li>',
+      '      <li><b>' + c.books + '</b><span>本册子</span></li>',
+      '      <li><b>' + c.goods + '</b><span>件周边</span></li>',
+      '      <li><b>' + (c.notes + c.essays) + '</b><span>张便签与随笔</span></li>',
+      '    </ul>',
+      '  </section>',
+      '  <section class="bd-index" data-role="search-block">',
+      '    <div class="bd-index__head">',
+      '      <h2 class="bd-h2"><span class="bd-h2__no">00</span>图鉴索引</h2>',
+      '      <p>搜物种名、学名、标签，也能搜到书房里的句子和货架上的记录。</p>',
+      '    </div>',
+      '    <div class="bd-searchbox">',
+      '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
+      '      <input type="search" data-role="home-search" placeholder="例如：水母 / Turritopsis / 珐琅 / 潮间带" autocomplete="off" aria-label="搜索本站内容">',
+      '      <button class="bd-searchbox__clear" data-act="clear-search" aria-label="清除搜索">' + BD.ICON.close + '</button>',
+      '    </div>',
+      '    <div class="bd-results" data-role="home-results">',
+      '      <p class="bd-results__hint">输入关键词开始检索；也可以直接翻开下面书架上的书。</p>',
+      '    </div>',
+      '  </section>',
+      '  <section class="bd-shelf-block">',
+      '    <div class="bd-shelf-block__head">',
+      '      <h2 class="bd-h2"><span class="bd-h2__no">01</span>书架</h2>',
+      '      <p>三个板块，像三本书立在架子上。点击封面，翻开它。</p>',
+      '    </div>',
+      '    <div class="bd-shelfrail">',
+      '      <div class="bd-books">' + booksHtml,
+      '        <button class="bd-book bd-book--slim bd-book--index" data-act="focus-search">',
+      '          <span class="bd-book__spine"><span class="bd-book__mark">' + BD.ICON.compass + '</span>' +
+      '<span class="bd-book__title">索引</span><span class="bd-book__count">SEARCH</span></span>',
+      '        </button>',
+      '      </div>',
+      '      <div class="bd-shelfrail__board" aria-hidden="true"></div>',
+      '    </div>',
+      '  </section>',
+      '  <div class="bd-duo">',
+      '    <section class="bd-panel bd-panel--notes">',
+      '      <div class="bd-panel__head">',
+      '        <h2 class="bd-h2"><span class="bd-h2__no">02</span>备忘录</h2>',
+      '        ' + (ro ? '' : '<button class="bd-btn bd-btn--small bd-btn--ghost" data-act="new-note">' + BD.ICON.plus + '贴一张</button>'),
+      '      </div>',
+      '      <div class="bd-notes">' + (notesHtml || '<p class="bd-placeholder-text">还没有便签。写下要去的地方、要补拍的照片。</p>') + '</div>',
+      '    </section>',
+      '    <section class="bd-panel bd-panel--essays">',
+      '      <div class="bd-panel__head">',
+      '        <h2 class="bd-h2"><span class="bd-h2__no">03</span>随笔</h2>',
+      '        ' + (ro ? '' : '<button class="bd-btn bd-btn--small bd-btn--ghost" data-act="new-essay">' + BD.ICON.feather + '写一篇</button>'),
+      '      </div>',
+      '      <div class="bd-essays">' + (essaysHtml || '<p class="bd-placeholder-text">这里的纸还是空的，写一段关于收集、潮汐或某个下午的话。</p>') + '</div>',
+      '    </section>',
+      '  </div>',
+      '</div>'
+    ].join('\n');
+  };
+
+  /* ---------- 搜索 ---------- */
+  function snippet(text, query) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    var idx = s.toLowerCase().indexOf(query.toLowerCase());
+    if (idx < 0) return U.clampText(s, 72);
+    var start = Math.max(0, idx - 26);
+    var end = Math.min(s.length, idx + query.length + 42);
+    return (start > 0 ? '…' : '') + s.slice(start, end) + (end < s.length ? '…' : '');
+  }
+
+  BD.searchAll = function (raw) {
+    var query = String(raw || '').trim();
+    if (!query) return [];
+    var q = query.toLowerCase();
+    var st = BD.getState();
+    var results = [];
+
+    function hit() {
+      for (var i = 0; i < arguments.length; i += 1) {
+        var value = arguments[i];
+        if (Array.isArray(value)) {
+          if (value.join(' ').toLowerCase().indexOf(q) >= 0) return true;
+        } else if (String(value || '').toLowerCase().indexOf(q) >= 0) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    st.specimens.forEach(function (item) {
+      if (!hit(item.name, item.latin, item.group, item.family, item.habitat, item.features, item.note, item.tags)) return;
+      results.push({
+        kind: 'specimen', id: item.id, label: '标本',
+        title: item.name || '未命名标本',
+        sub: [item.latin, item.group].filter(Boolean).join(' · '),
+        snippet: snippet([item.features, item.note, item.habitat].join(' '), query),
+        thumb: BD.photoSrc(item)
+      });
+    });
+
+    st.books.forEach(function (item) {
+      if (!hit(item.title, item.category, item.intro, item.content, item.tags)) return;
+      results.push({
+        kind: 'book', id: item.id, label: item.category || '书房',
+        title: item.title || '无题',
+        sub: [item.category, (item.tags || []).join(' / ')].filter(Boolean).join(' · '),
+        snippet: snippet([item.intro, item.content].join(' '), query),
+        thumb: BD.photoSrc(item)
+      });
+    });
+
+    st.goods.forEach(function (item) {
+      if (!hit(item.name, item.category, item.spec, item.note, item.tags)) return;
+      results.push({
+        kind: 'good', id: item.id, label: '货架',
+        title: item.name || '未命名周边',
+        sub: [item.category, item.spec].filter(Boolean).join(' · '),
+        snippet: snippet([item.spec, item.note].join(' '), query),
+        thumb: BD.photoSrc(item)
+      });
+    });
+
+    st.notes.forEach(function (item) {
+      if (!hit(item.text)) return;
+      results.push({
+        kind: 'note', id: item.id, label: '便签',
+        title: U.clampText(item.text, 22),
+        sub: U.fromNow(item.createdAt),
+        snippet: snippet(item.text, query),
+        thumb: ''
+      });
+    });
+
+    st.essays.forEach(function (item) {
+      if (!hit(item.title, item.text)) return;
+      results.push({
+        kind: 'essay', id: item.id, label: '随笔',
+        title: item.title || '无题',
+        sub: U.dateLabel(item.createdAt),
+        snippet: snippet(item.text, query),
+        thumb: ''
+      });
+    });
+
+    return results;
+  };
+
+  BD.renderSearchResults = function (query) {
+    var box = BD.root && BD.root.querySelector('[data-role="home-results"]');
+    if (!box) return;
+    var q = String(query || '').trim();
+    if (!q) {
+      box.innerHTML = '<p class="bd-results__hint">输入关键词开始检索；也可以直接翻开下面书架上的书。</p>';
+      return;
+    }
+    var results = BD.searchAll(q);
+    if (!results.length) {
+      box.innerHTML = '<p class="bd-results__hint">没有找到「' + U.esc(q) + '」。试试物种的学名，或换一个更短的关键词。</p>';
+      return;
+    }
+    var groups = {};
+    results.forEach(function (item) {
+      if (!groups[item.kind]) groups[item.kind] = [];
+      groups[item.kind].push(item);
+    });
+    var order = ['specimen', 'book', 'good', 'note', 'essay'];
+    var html = ['<p class="bd-results__count">找到 <b>' + results.length + '</b> 条与「' + U.esc(q) + '」有关的记录</p>'];
+    order.forEach(function (kind) {
+      var list = groups[kind];
+      if (!list) return;
+      html.push('<div class="bd-results__group"><h4>' + U.esc(list[0].label) + '<span>' + list.length + '</span></h4><ul>');
+      list.forEach(function (item) {
+        html.push('<li><button class="bd-result" data-act="open-result" data-kind="' + item.kind + '" data-id="' + U.attr(item.id) + '">' +
+          (item.thumb ? '<span class="bd-result__thumb"><img src="' + U.attr(item.thumb) + '" alt="" loading="lazy"></span>' : '<span class="bd-result__thumb bd-result__thumb--text">' + (item.kind === 'note' ? BD.ICON.note : BD.ICON.feather) + '</span>') +
+          '<span class="bd-result__main"><b>' + U.esc(item.title) + '</b><i>' + U.esc(item.snippet) + '</i></span>' +
+          '<span class="bd-result__kind">' + U.esc(item.label) + '</span>' +
+          '</button></li>');
+      });
+      html.push('</ul></div>');
+    });
+    box.innerHTML = html.join('');
+  };
+
+  /* ---------- 便签 ---------- */
+  function openNoteModal(note) {
+    var baseColor = note && typeof note.color === 'number' ? note.color : BD.getState().notes.length;
+    var editing = note || { id: '', text: '', color: baseColor };
+    var swatches = NOTE_COLORS.map(function (color, index) {
+      return '<button type="button" class="bd-swatch' + (index === baseColor % NOTE_COLORS.length ? ' is-on' : '') + '" data-act="note-color" data-color="' + index + '" style="background:' + color + '" aria-label="第 ' + (index + 1) + ' 种颜色"></button>';
+    }).join('');
+    BD.modal.open({
+      title: note ? '改一张便签' : '贴一张便签',
+      kicker: 'MEMO',
+      size: 'small',
+      body: [
+        '<label class="bd-label">写点什么</label>',
+        '<textarea class="bd-input bd-textarea" rows="6" data-field="note-text" placeholder="要补拍的、要去的、要记得的…">' + U.esc(editing.text) + '</textarea>',
+        '<div class="bd-swatches" data-role="note-swatches">' + swatches + '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">取消</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="save-note" data-id="' + U.attr(editing.id) + '">贴上去</button>'
+    });
+  }
+
+  BD.on('new-note', function () { openNoteModal(null); });
+  BD.on('edit-note', function (el) {
+    var id = el.getAttribute('data-id');
+    var note = BD.getState().notes.filter(function (n) { return n.id === id; })[0];
+    if (note) openNoteModal(note);
+  });
+  BD.on('note-color', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    U.qa(root, '.bd-swatch').forEach(function (s) { s.className = 'bd-swatch'; });
+    el.className = 'bd-swatch is-on';
+  });
+  BD.on('save-note', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var text = root.querySelector('[data-field="note-text"]').value.trim();
+    if (!text) { BD.toast('便签还是空的'); return; }
+    var swatch = root.querySelector('.bd-swatch.is-on');
+    var color = swatch ? parseInt(swatch.getAttribute('data-color'), 10) : 0;
+    var st = BD.getState();
+    var id = el.getAttribute('data-id');
+    if (id) {
+      st.notes = st.notes.map(function (n) {
+        return n.id === id ? Object.assign({}, n, { text: text, color: color }) : n;
+      });
+    } else {
+      st.notes.unshift({ id: U.uid('nt'), text: text, color: color, createdAt: new Date().toISOString() });
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderHome();
+    BD.toast('便签贴好了');
+  });
+  BD.on('delete-note', function (el) {
+    var id = el.getAttribute('data-id');
+    var st = BD.getState();
+    st.notes = st.notes.filter(function (n) { return n.id !== id; });
+    BD.markChanged();
+    BD.saveState();
+    BD.renderHome();
+    BD.toast('便签已撕下');
+  });
+
+  /* ---------- 随笔 ---------- */
+  function openEssayModal(essay, readonly) {
+    if (readonly) {
+      var canEdit = !(BD.readOnly && BD.readOnly());
+      BD.modal.open({
+        title: essay.title || '无题',
+        kicker: U.dateLabel(essay.createdAt) + ' · ESSAY',
+        body: '<article class="bd-essay-full">' + (U.richText(essay.text) || '<p class="bd-placeholder-text">（空白的一页）</p>') + '</article>',
+        footer: (canEdit ? '<button class="bd-btn bd-btn--ghost" data-act="edit-essay" data-id="' + U.attr(essay.id) + '">编辑</button>' : '') +
+          '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+      });
+      return;
+    }
+    var editing = essay || { id: '', title: '', text: '' };
+    BD.modal.open({
+      title: essay ? '编辑随笔' : '写一篇随笔',
+      kicker: 'ESSAY',
+      size: 'wide',
+      body: [
+        '<div class="bd-form">',
+        '<label class="bd-field-label">标题<input class="bd-input" data-field="essay-title" value="' + U.attr(editing.title) + '" placeholder="给这段时间起个名字"></label>',
+        '<label class="bd-field-label">正文<textarea class="bd-input bd-textarea" rows="12" data-field="essay-text" placeholder="支持简单的 Markdown：## 小标题、- 列表、**粗体**">' + U.esc(editing.text) + '</textarea></label>',
+        '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">取消</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="save-essay" data-id="' + U.attr(editing.id) + '">收进抽屉</button>'
+    });
+  }
+
+  BD.on('new-essay', function () { openEssayModal(null); });
+  BD.on('open-essay', function (el) {
+    var id = el.getAttribute('data-id');
+    var essay = BD.getState().essays.filter(function (x) { return x.id === id; })[0];
+    if (essay) openEssayModal(essay, true);
+  });
+  BD.on('edit-essay', function (el) {
+    var id = el.getAttribute('data-id');
+    var essay = BD.getState().essays.filter(function (x) { return x.id === id; })[0];
+    if (essay) openEssayModal(essay, false);
+  });
+  BD.on('save-essay', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var title = root.querySelector('[data-field="essay-title"]').value.trim();
+    var text = root.querySelector('[data-field="essay-text"]').value.trim();
+    if (!title && !text) { BD.toast('还没有写下内容'); return; }
+    var st = BD.getState();
+    var id = el.getAttribute('data-id');
+    if (id) {
+      st.essays = st.essays.map(function (x) {
+        return x.id === id ? Object.assign({}, x, { title: title, text: text }) : x;
+      });
+    } else {
+      st.essays.unshift({ id: U.uid('es'), title: title || '无题', text: text, createdAt: new Date().toISOString() });
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderHome();
+    BD.toast('收进抽屉了');
+  });
+
+  /* ---------- 首页交互 ---------- */
+  BD.on('focus-search', function () {
+    if (BD.state.ui.lastPage !== 'home') BD.setPage('home');
+    var input = BD.root.querySelector('[data-role="home-search"]');
+    if (!input) return;
+    input.focus();
+    input.select && input.select();
+    var block = BD.root.querySelector('[data-role="search-block"]');
+    if (block && block.scrollIntoView) block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  BD.on('clear-search', function () {
+    var input = BD.root.querySelector('[data-role="home-search"]');
+    if (input) { input.value = ''; input.focus(); }
+    BD.renderSearchResults('');
+  });
+
+  BD.on('open-result', function (el) {
+    var kind = el.getAttribute('data-kind');
+    var id = el.getAttribute('data-id');
+    if (kind === 'specimen' && BD.openSpecimenDetail) BD.openSpecimenDetail(id);
+    if (kind === 'book' && BD.openBookDetail) BD.openBookDetail(id);
+    if (kind === 'good' && BD.openGoodDetail) BD.openGoodDetail(id);
+    if (kind === 'note') {
+      var note = BD.getState().notes.filter(function (n) { return n.id === id; })[0];
+      if (note) openNoteModal(note);
+    }
+    if (kind === 'essay') {
+      var essay = BD.getState().essays.filter(function (n) { return n.id === id; })[0];
+      if (essay) openEssayModal(essay, true);
+    }
+  });
+
+  BD.on('page', function (el) {
+    var page = el.getAttribute('data-page') || 'home';
+    BD.setPage(page);
+  });
+
+  BD.homeSearch = function (value) {
+    BD.renderSearchResults(value);
+  };
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 25-editor-kit.js ===== */
+/* 北斗杂货铺 · 编辑器工具箱：照片面板、联网检索、打开外链 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var kit = {};
+
+  kit.field = function (label, inner, cls) {
+    return '<label class="bd-field-label' + (cls ? ' ' + cls : '') + '">' + U.esc(label) + inner + '</label>';
+  };
+
+  kit.input = function (name, value, placeholder) {
+    return '<input class="bd-input" data-field="' + name + '" value="' + U.attr(value) + '" placeholder="' + U.attr(placeholder || '') + '">';
+  };
+
+  kit.textarea = function (name, value, rows, placeholder) {
+    return '<textarea class="bd-input bd-textarea" rows="' + (rows || 4) + '" data-field="' + name + '" placeholder="' + U.attr(placeholder || '') + '">' + U.esc(value) + '</textarea>';
+  };
+
+  kit.photoPanelHtml = function (rec, hint) {
+    var src = BD.photoSrc(rec);
+    return [
+      '<div class="bd-photo">',
+      '  <div class="bd-photo__frame" data-role="photo-preview">',
+      '    <img src="' + U.attr(src) + '" alt="档案配图">',
+      '    <span class="bd-photo__corner"></span>',
+      '  </div>',
+      '  <div class="bd-photo__acts">',
+      '    <label class="bd-btn bd-btn--small bd-btn--ghost bd-btn--file">' + BD.ICON.camera + '选择照片<input class="bd-fileinput" type="file" accept="image/*" data-role="photo-input"></label>',
+      '    <button type="button" class="bd-btn bd-btn--small bd-btn--ghost" data-act="photo-pending">' + BD.ICON.star + '待收录配图</button>',
+      '  </div>',
+      '  <p class="bd-hint">' + U.esc(hint || '没有照片也可以先建档，系统会为它配一张「待收录」星图；有照片时点击上方按钮替换。') + '</p>',
+      '</div>'
+    ].join('');
+  };
+
+  /**
+   * 绑定照片面板。
+   * state: { photoId, photoUrl, newPhoto }
+   */
+  kit.bindPhoto = function (root, state, onChange) {
+    var input = root.querySelector('[data-role="photo-input"]');
+    var frame = root.querySelector('[data-role="photo-preview"]');
+    var pending = root.querySelector('[data-act="photo-pending"]');
+
+    function preview() {
+      if (!frame) return;
+      var rec = { photoId: state.photoId, photoUrl: state.photoUrl };
+      var src = state.newPhoto || BD.photoSrc(rec);
+      frame.innerHTML = '<img src="' + U.attr(src) + '" alt="档案配图"><span class="bd-photo__corner"></span>';
+    }
+
+    if (input) {
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        var label = frame && frame.querySelector('img');
+        if (label) label.style.opacity = '0.4';
+        BD.image.fromFile(file).then(function (dataUrl) {
+          state.newPhoto = dataUrl;
+          state.photoUrl = '';
+          state.cleared = false;
+          preview();
+          if (onChange) onChange(state);
+        }).catch(function () {
+          if (label) label.style.opacity = '1';
+          BD.toast('这张图片读不出来，换一张试试');
+        });
+        input.value = '';
+      });
+    }
+
+    if (pending) {
+      pending.addEventListener('click', function () {
+        state.newPhoto = null;
+        state.photoId = '';
+        state.photoUrl = '';
+        state.cleared = true;
+        preview();
+      });
+    }
+
+    preview();
+  };
+
+  kit.wikiPanelHtml = function (placeholder) {
+    if (!BD.config.search) {
+      return [
+        '<section class="bd-wiki bd-wiki--offline">',
+        '  <div class="bd-wiki__head"><h3>' + BD.ICON.star + '资料检索</h3><span class="bd-wiki__src">OFFLINE</span></div>',
+        '  <p class="bd-hint">当前是离线版本，联网检索不可用。可以在桌面版检索后，把资料复制进来；或直接手写这一段。</p>',
+        '</section>'
+      ].join('');
+    }
+    return [
+      '<section class="bd-wiki">',
+      '  <div class="bd-wiki__head"><h3>' + BD.ICON.star + '联网检索资料</h3><span class="bd-wiki__src">维基百科</span></div>',
+      '  <p class="bd-hint">查一下物种或主题，读到合适的段落就一键填进档案里。</p>',
+      '  <div class="bd-wiki__bar">',
+      '    <input class="bd-input" data-role="wiki-q" placeholder="' + U.attr(placeholder || '输入物种名 / 学名 / 关键词') + '" autocomplete="off">',
+      '    <button type="button" class="bd-btn bd-btn--small bd-btn--gold" data-act="wiki-search">检索</button>',
+      '  </div>',
+      '  <div class="bd-wiki__results" data-role="wiki-results"></div>',
+      '</section>'
+    ].join('');
+  };
+
+  kit._wikiResults = [];
+
+  /**
+   * hooks: { fill: function(result), image: function(result) }
+   */
+  kit.bindWiki = function (root, hooks) {
+    if (!BD.config.search) return;
+    var input = root.querySelector('[data-role="wiki-q"]');
+    var results = root.querySelector('[data-role="wiki-results"]');
+    if (!input || !results) return;
+
+    function renderLoading() {
+      results.innerHTML = '<p class="bd-wiki__loading"><span class="bd-spinner"></span>正在检索…</p>';
+    }
+
+    function renderError(message) {
+      results.innerHTML = '<p class="bd-wiki__error">' + U.esc(message) + '</p>';
+    }
+
+    function renderList(list) {
+      if (!list.length) {
+        renderError('没有找到相关条目，换一个更通用的名字试试。');
+        return;
+      }
+      kit._wikiResults = list;
+      results.innerHTML = '<ul class="bd-wiki__list">' + list.map(function (item, index) {
+        return '<li class="bd-wiki__item">' +
+          (item.thumb ? '<span class="bd-wiki__thumb"><img src="' + U.attr(item.thumb) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '') +
+          '<span class="bd-wiki__body">' +
+          '<b>' + U.esc(item.title) + '</b>' +
+          (item.latin ? '<em>' + U.esc(item.latin) + '</em>' : '') +
+          '<i>' + U.esc(U.clampText(item.extract, 180)) + '</i>' +
+          '<span class="bd-wiki__acts">' +
+          '<button type="button" class="bd-mini bd-mini--strong" data-act="wiki-use" data-index="' + index + '">填入档案</button>' +
+          (item.thumb ? '<button type="button" class="bd-mini" data-act="wiki-image" data-index="' + index + '">用作配图</button>' : '') +
+          '<button type="button" class="bd-mini" data-act="wiki-source" data-index="' + index + '">来源</button>' +
+          '</span></span></li>';
+      }).join('') + '</ul>';
+    }
+
+    function run() {
+      var query = input.value.trim();
+      if (!query) { input.focus(); return; }
+      renderLoading();
+      BD.wiki.search(query).then(function (list) {
+        renderList(list);
+      }).catch(function (err) {
+        if (err && err.message === 'offline') {
+          renderError('离线版本不能联网检索。');
+        } else {
+          renderError('检索失败：网络不可用或被拦截。可以先手写，之后再补。');
+        }
+      });
+    }
+
+    var button = root.querySelector('[data-act="wiki-search"]');
+    if (button) button.addEventListener('click', run);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); run(); }
+    });
+
+    results.addEventListener('click', function (event) {
+      var target = event.target.closest('[data-act]');
+      if (!target) return;
+      var act = target.getAttribute('data-act');
+      var item = kit._wikiResults[parseInt(target.getAttribute('data-index'), 10)];
+      if (!item) return;
+      if (act === 'wiki-use') {
+        if (hooks.fill) hooks.fill(item);
+      } else if (act === 'wiki-image') {
+        if (hooks.image) hooks.image(item);
+      } else if (act === 'wiki-source') {
+        BD.openExternal(item.url);
+      }
+    });
+  };
+
+  kit.fillPhotoFromWiki = function (root, state, item) {
+    BD.image.fromUrl(item.thumb).then(function (dataUrl) {
+      state.newPhoto = dataUrl;
+      state.photoUrl = '';
+      state.cleared = false;
+      var frame = root.querySelector('[data-role="photo-preview"]');
+      if (frame) frame.innerHTML = '<img src="' + U.attr(dataUrl) + '" alt="档案配图"><span class="bd-photo__corner"></span>';
+      BD.toast('图片来源已存入档案');
+    }).catch(function () {
+      state.photoUrl = item.thumb;
+      state.newPhoto = null;
+      state.cleared = false;
+      var frame = root.querySelector('[data-role="photo-preview"]');
+      if (frame) frame.innerHTML = '<img src="' + U.attr(item.thumb) + '" alt="档案配图" referrerpolicy="no-referrer"><span class="bd-photo__corner"></span>';
+      BD.toast('图片已引用为外链，联网时显示');
+    });
+  };
+
+  BD.openExternal = BD.openExternal || function (url) {
+    var safe = U.safeUrl(url);
+    if (!safe) { BD.toast('没有可打开的链接'); return; }
+    BD.toast('可手动记下链接：' + safe);
+  };
+
+  kit.read = function (root, name) {
+    var node = root.querySelector('[data-field="' + name + '"]');
+    return node ? node.value.trim() : '';
+  };
+
+  BD.kit = kit;
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 30-specimen.js ===== */
+/* 北斗杂货铺 · 标本馆 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var kit = BD.kit;
+  var filterState = { q: '', tag: '' };
+
+  function allTags(list) {
+    var seen = {};
+    var out = [];
+    list.forEach(function (item) {
+      (item.tags || []).forEach(function (tag) {
+        var key = String(tag).trim();
+        if (!key || seen[key]) return;
+        seen[key] = true;
+        out.push(key);
+      });
+    });
+    return out;
+  }
+
+  function matches(item, q, tag) {
+    if (tag && (item.tags || []).indexOf(tag) < 0) return false;
+    if (!q) return true;
+    var haystack = [item.name, item.latin, item.group, item.family, item.habitat, item.features, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
+    return haystack.indexOf(q.toLowerCase()) >= 0;
+  }
+
+  BD.renderSpecimens = function () {
+    var section = BD.root && BD.root.querySelector('[data-view="specimens"]');
+    if (!section) return;
+    var st = BD.getState();
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var list = st.specimens.slice().sort(function (a, b) {
+      return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
+    });
+    var tags = allTags(list);
+    var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.tag); });
+
+    var chips = ['<button class="bd-chip' + (filterState.tag ? '' : ' is-on') + '" data-act="specimen-tag" data-tag="">全部<span>' + list.length + '</span></button>'];
+    tags.slice(0, 12).forEach(function (tag) {
+      chips.push('<button class="bd-chip' + (filterState.tag === tag ? ' is-on' : '') + '" data-act="specimen-tag" data-tag="' + U.attr(tag) + '">' + U.esc(tag) + '</button>');
+    });
+
+    var cards = shown.map(function (item) {
+      return '<article class="bd-card" data-act="open-specimen" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="打开 ' + U.attr(item.name) + ' 的档案">' +
+        BD.coverHtml(item, { badge: item.group ? item.group.split('·')[0].trim() : '' }) +
+        '<div class="bd-card__body">' +
+        '<h3 class="bd-card__title">' + U.esc(item.name || '未命名标本') + '</h3>' +
+        (item.latin ? '<p class="bd-card__latin">' + U.esc(item.latin) + '</p>' : '') +
+        '<p class="bd-card__snippet">' + U.esc(U.clampText(item.features || item.note || '还没有写下它的故事。', 62)) + '</p>' +
+        '<div class="bd-card__tags">' + BD.tagHtml(item.tags, 3) + '</div>' +
+        '<p class="bd-card__meta"><time>' + U.esc(U.dateLabel(item.date || item.createdAt)) + '</time><span>' + U.esc(U.fromNow(item.updatedAt || item.createdAt)) + '</span></p>' +
+        '</div></article>';
+    }).join('');
+
+    section.innerHTML = [
+      '<div class="bd-section">',
+      '  <header class="bd-section__head">',
+      '    <div class="bd-section__intro">',
+      '      <p class="bd-kicker"><span></span>HERBARIUM &amp; SPECIMENS<span></span></p>',
+      '      <h1 class="bd-page-title">标本馆<span class="bd-page-title__count">' + list.length + '</span></h1>',
+      '      <p class="bd-page-desc">照片、名字、栖身之处，和一次观察的全部注脚。没有照片的档案，先给它一张「待收录」的星图。</p>',
+      '    </div>',
+      ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-specimen">' + BD.ICON.plus + '收录一份标本</button>',
+      '  </header>',
+      '  <div class="bd-toolbar">',
+      '    <div class="bd-search-inline">',
+      '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
+      '      <input class="bd-input" data-role="specimen-filter" value="' + U.attr(filterState.q) + '" placeholder="按名字、学名、栖息地查找…" aria-label="筛选标本">',
+      '    </div>',
+      '    <div class="bd-chips">' + chips.join('') + '</div>',
+      '  </div>',
+      '  <div class="bd-grid" data-role="specimen-grid">',
+      cards || BD.emptyHtml('还没有标本', ro ? '站长还没有收录标本。' : '从一张照片、一个名字开始，收下第一次遇见。', ro ? '' : '收录第一份标本', 'new-specimen'),
+      '  </div>',
+      '</div>'
+    ].join('\n');
+  };
+
+  BD.on('specimen-tag', function (el) {
+    filterState.tag = el.getAttribute('data-tag') || '';
+    BD.renderSpecimens();
+  });
+
+  BD.filterSpecimens = function (value) {
+    filterState.q = String(value || '');
+    BD.renderSpecimens();
+    var input = BD.root.querySelector('[data-role="specimen-filter"]');
+    if (input && input.value !== filterState.q) input.value = filterState.q;
+  };
+
+  /* ---------- 详情 ---------- */
+  BD.openSpecimenDetail = function (id) {
+    var item = BD.getState().specimens.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    var fields = [
+      BD.fieldHtml('学名', item.latin ? '<em class="bd-latin">' + U.esc(item.latin) + '</em>' : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('类群', item.group ? U.esc(item.group) : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('科', item.family ? U.esc(item.family) : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('栖息地', item.habitat ? U.esc(item.habitat) : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('形态与特征', item.features ? U.esc(item.features) : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('观察记录', item.note ? U.esc(item.note) : '<span class="bd-muted">待补</span>'),
+      BD.fieldHtml('收录日期', U.esc(U.dateLabel(item.date || item.createdAt))),
+      item.tags && item.tags.length ? BD.fieldHtml('标签', BD.tagHtml(item.tags, 20)) : ''
+    ].join('');
+
+    var source = U.safeUrl(item.source);
+    var sourceHtml = source
+      ? '<p class="bd-source">资料来源：<button class="bd-link" data-act="open-link" data-url="' + U.attr(source) + '">' + U.esc(source.replace(/^https?:\/\//, '')) + '</button></p>'
+      : '';
+
+    BD.modal.open({
+      title: item.name || '未命名标本',
+      kicker: 'SPECIMEN · 标本档案',
+      size: 'wide',
+      body: [
+        '<div class="bd-detail">',
+        '  <div class="bd-detail__media">',
+        BD.coverHtml(item),
+        '    <p class="bd-detail__caption">' + U.esc(item.latin || '等待补上它的学名') + '</p>',
+        '  </div>',
+        '  <div class="bd-detail__info">',
+        '    <h3 class="bd-detail__name">' + U.esc(item.name || '未命名标本') + '</h3>',
+        '    <p class="bd-detail__sub">' + U.esc([item.group, item.family].filter(Boolean).join(' · ') || '类群待补') + '</p>',
+        '    <dl class="bd-fields">' + fields + '</dl>',
+        sourceHtml,
+        '  </div>',
+        '</div>'
+      ].join(''),
+      footer: (BD.readOnly && BD.readOnly()
+        ? '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+        : '<button class="bd-btn bd-btn--danger-ghost" data-act="delete-specimen" data-id="' + U.attr(item.id) + '">' + BD.ICON.trash + '移出档案</button>' +
+          '<span class="bd-spacer"></span>' +
+          '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>' +
+          '<button class="bd-btn bd-btn--gold" data-act="edit-specimen" data-id="' + U.attr(item.id) + '">' + BD.ICON.edit + '编辑档案</button>')
+    });
+  };
+
+  /* ---------- 编辑 ---------- */
+  function openSpecimenEditor(item) {
+    var editing = item || {
+      id: '', name: '', latin: '', group: '', family: '', habitat: '', features: '', note: '',
+      tags: [], date: U.today(), source: '', photoId: ''
+    };
+    var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
+
+    BD.modal.open({
+      title: item ? '编辑标本档案' : '收录一份标本',
+      kicker: 'NEW SPECIMEN',
+      size: 'wide',
+      body: [
+        '<div class="bd-editor">',
+        '  <div class="bd-editor__media">',
+        kit.photoPanelHtml(editing),
+        kit.wikiPanelHtml('例如：灯塔水母 / Turritopsis dohrnii'),
+        '  </div>',
+        '  <div class="bd-editor__fields">',
+        '    <div class="bd-form bd-form--two">',
+        kit.field('物种名 *', kit.input('name', editing.name, '中文名或常用名')),
+        kit.field('学名', kit.input('latin', editing.latin, 'Turritopsis dohrnii')),
+        kit.field('类群 / 分类', kit.input('group', editing.group, '刺胞动物门 · 水螅纲')),
+        kit.field('科', kit.input('family', editing.family, '棒螅水母科')),
+        '    </div>',
+        kit.field('栖息地', kit.textarea('habitat', editing.habitat, 2, '在哪里遇见它？潮间带、浅海、林下……')),
+        kit.field('形态与特征', kit.textarea('features', editing.features, 4, '外形、颜色、习性，任何你注意到的细节')),
+        kit.field('观察记录 / 备注', kit.textarea('note', editing.note, 3, '当时的天气、潮位、心情，或一句想记住的话')),
+        '    <div class="bd-form bd-form--two">',
+        kit.field('标签', kit.input('tags', (editing.tags || []).join('，'), '用逗号分隔，如：潮间带，水母')),
+        kit.field('收录日期', '<input class="bd-input" type="date" data-field="date" value="' + U.attr(editing.date || U.today()) + '">'),
+        '    </div>',
+        kit.field('来源链接', kit.input('source', editing.source, 'https://…（可选）')),
+        '  </div>',
+        '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">先不记了</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="save-specimen" data-id="' + U.attr(editing.id) + '">' + BD.ICON.check + '存入标本馆</button>'
+    });
+
+    var root = BD.modalRoot();
+    root.__photoState = photoState;
+    kit.bindPhoto(root, photoState);
+
+    kit.bindWiki(root, {
+      fill: function (result) {
+        var nameField = root.querySelector('[data-field="name"]');
+        var latinField = root.querySelector('[data-field="latin"]');
+        var features = root.querySelector('[data-field="features"]');
+        var source = root.querySelector('[data-field="source"]');
+        if (nameField) nameField.value = result.title.replace(/\s*\(.*?\)\s*$/, '');
+        if (latinField && !latinField.value.trim() && result.latin) latinField.value = result.latin;
+        if (features) features.value = (features.value ? features.value + '\n' : '') + result.extract;
+        if (source && !source.value.trim()) source.value = result.url;
+        BD.toast('资料已填入，记得核对');
+      },
+      image: function (result) {
+        if (!result.thumb) return;
+        kit.fillPhotoFromWiki(root, photoState, result);
+      }
+    });
+
+    var wikiInput = root.querySelector('[data-role="wiki-q"]');
+    if (wikiInput) wikiInput.value = editing.latin || editing.name || '';
+  }
+
+  BD.on('new-specimen', function () { openSpecimenEditor(null); });
+  BD.on('open-specimen', function (el) {
+    BD.openSpecimenDetail(el.getAttribute('data-id'));
+  });
+  BD.on('edit-specimen', function (el) {
+    var id = el.getAttribute('data-id');
+    var item = BD.getState().specimens.filter(function (x) { return x.id === id; })[0];
+    if (item) openSpecimenEditor(item);
+  });
+
+  BD.on('save-specimen', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var name = kit.read(root, 'name');
+    if (!name) { BD.toast('至少需要一个物种名'); return; }
+    var st = BD.getState();
+    var id = el.getAttribute('data-id');
+    var existing = id ? st.specimens.filter(function (x) { return x.id === id; })[0] : null;
+
+    var photoState = root.__photoState || { photoId: existing ? existing.photoId : '', photoUrl: existing ? existing.photoUrl : '', newPhoto: null, cleared: false };
+    var photoId = existing ? (existing.photoId || '') : '';
+    var photoUrl = existing ? (existing.photoUrl || '') : '';
+
+    if (photoState.newPhoto) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = BD.photos.put(photoState.newPhoto);
+      photoUrl = '';
+    } else if (photoState.cleared) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = '';
+    } else if (photoState.photoUrl && photoState.photoUrl !== photoUrl) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = photoState.photoUrl;
+    }
+
+    var record = {
+      id: id || U.uid('sp'),
+      name: name,
+      latin: kit.read(root, 'latin'),
+      group: kit.read(root, 'group'),
+      family: kit.read(root, 'family'),
+      habitat: kit.read(root, 'habitat'),
+      features: kit.read(root, 'features'),
+      note: kit.read(root, 'note'),
+      tags: U.tags(kit.read(root, 'tags')),
+      date: kit.read(root, 'date') || U.today(),
+      source: kit.read(root, 'source'),
+      photoId: photoId,
+      photoUrl: photoUrl,
+      createdAt: existing ? existing.createdAt : new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+
+    if (existing) {
+      st.specimens = st.specimens.map(function (x) { return x.id === id ? record : x; });
+    } else {
+      st.specimens.unshift(record);
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderSpecimens();
+    BD.renderHome();
+    BD.toast(existing ? '档案已更新' : '标本已收录');
+  });
+
+  BD.on('delete-specimen', function (el) {
+    var id = el.getAttribute('data-id');
+    var st = BD.getState();
+    var item = st.specimens.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    if (!window.confirm('把「' + (item.name || '这份标本') + '」移出档案？照片也会一起删除。')) return;
+    if (item.photoId) BD.photos.remove(item.photoId);
+    st.specimens = st.specimens.filter(function (x) { return x.id !== id; });
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderSpecimens();
+    BD.renderHome();
+    BD.toast('已移出档案');
+  });
+
+  BD.on('open-link', function (el) {
+    BD.openExternal(el.getAttribute('data-url'));
+  });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 40-study.js ===== */
+/* 北斗杂货铺 · 书房：科普与绘画教程 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var kit = BD.kit;
+  var filterState = { q: '', category: '' };
+
+  var BASE_CATEGORIES = ['科普', '绘画教程', '读书笔记'];
+
+  function categoriesOf(list) {
+    var out = BASE_CATEGORIES.slice();
+    list.forEach(function (item) {
+      var cat = String(item.category || '').trim();
+      if (cat && out.indexOf(cat) < 0) out.push(cat);
+    });
+    return out;
+  }
+
+  function matches(item, q, category) {
+    if (category && item.category !== category) return false;
+    if (!q) return true;
+    var haystack = [item.title, item.category, item.intro, item.content, (item.tags || []).join(' ')].join(' ').toLowerCase();
+    return haystack.indexOf(q.toLowerCase()) >= 0;
+  }
+
+  function readMinutes(text) {
+    var length = String(text || '').replace(/\s/g, '').length;
+    return Math.max(1, Math.round(length / 320));
+  }
+
+  BD.renderStudy = function () {
+    var section = BD.root && BD.root.querySelector('[data-view="study"]');
+    if (!section) return;
+    var st = BD.getState();
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var list = st.books.slice().sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+    var cats = categoriesOf(list);
+    var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.category); });
+
+    var chips = ['<button class="bd-chip' + (filterState.category ? '' : ' is-on') + '" data-act="study-cat" data-cat="">全部<span>' + list.length + '</span></button>'];
+    cats.forEach(function (cat) {
+      var count = list.filter(function (item) { return item.category === cat; }).length;
+      if (!count && BASE_CATEGORIES.indexOf(cat) < 0) return;
+      chips.push('<button class="bd-chip' + (filterState.category === cat ? ' is-on' : '') + '" data-act="study-cat" data-cat="' + U.attr(cat) + '">' + U.esc(cat) + (count ? '<span>' + count + '</span>' : '') + '</button>');
+    });
+
+    var rows = shown.map(function (item) {
+      return '<article class="bd-shelfbook" data-act="open-book" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="翻开 ' + U.attr(item.title) + '">' +
+        '<div class="bd-shelfbook__cover">' + BD.coverHtml(item) + '</div>' +
+        '<div class="bd-shelfbook__body">' +
+        '<p class="bd-shelfbook__cat">' + U.esc(item.category || '未分类') + '</p>' +
+        '<h3 class="bd-shelfbook__title">' + U.esc(item.title || '无题') + '</h3>' +
+        '<p class="bd-shelfbook__intro">' + U.esc(U.clampText(item.intro || item.content, 96)) + '</p>' +
+        '<div class="bd-card__tags">' + BD.tagHtml(item.tags, 3) + '</div>' +
+        '<p class="bd-card__meta"><time>' + U.esc(U.dateLabel(item.createdAt)) + '</time><span>' + readMinutes(item.content) + ' 分钟阅读</span></p>' +
+        '</div></article>';
+    }).join('');
+
+    section.innerHTML = [
+      '<div class="bd-section">',
+      '  <header class="bd-section__head">',
+      '    <div class="bd-section__intro">',
+      '      <p class="bd-kicker"><span></span>READING ROOM<span></span></p>',
+      '      <h1 class="bd-page-title">书房<span class="bd-page-title__count">' + list.length + '</span></h1>',
+      '      <p class="bd-page-desc">科普与绘画教程各占一架。可以贴封面、写步骤，也可以只留一页潦草的读书笔记。</p>',
+      '    </div>',
+      ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-book">' + BD.ICON.plus + '放一本书进来</button>',
+      '  </header>',
+      '  <div class="bd-toolbar">',
+      '    <div class="bd-search-inline">',
+      '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
+      '      <input class="bd-input" data-role="study-filter" value="' + U.attr(filterState.q) + '" placeholder="按标题、分类或正文查找…" aria-label="筛选书房">',
+      '    </div>',
+      '    <div class="bd-chips">' + chips.join('') + '</div>',
+      '  </div>',
+      '  <div class="bd-shelfbooks">',
+      rows || BD.emptyHtml('书房还空着', ro ? '站长还没有放上书。' : '写一篇科普，或画一张教程的分镜，把第一本册子放上架。', ro ? '' : '写第一本', 'new-book'),
+      '  </div>',
+      '</div>'
+    ].join('\n');
+  };
+
+  BD.on('study-cat', function (el) {
+    filterState.category = el.getAttribute('data-cat') || '';
+    BD.renderStudy();
+  });
+
+  BD.filterStudy = function (value) {
+    filterState.q = String(value || '');
+    BD.renderStudy();
+    var input = BD.root.querySelector('[data-role="study-filter"]');
+    if (input && input.value !== filterState.q) input.value = filterState.q;
+  };
+
+  BD.openBookDetail = function (id) {
+    var item = BD.getState().books.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    var source = U.safeUrl(item.source);
+    BD.modal.open({
+      title: item.title || '无题',
+      kicker: (item.category || '书房') + ' · ' + U.dateLabel(item.createdAt),
+      size: 'wide',
+      body: [
+        '<div class="bd-reader">',
+        '  <div class="bd-reader__cover">' + BD.coverHtml(item) + '</div>',
+        '  <article class="bd-reader__body">',
+        item.intro ? '<p class="bd-reader__intro">' + U.esc(item.intro) + '</p>' : '',
+        '<div class="bd-richtext">' + (U.richText(item.content) || '<p class="bd-placeholder-text">这一页还是空的。</p>') + '</div>',
+        item.tags && item.tags.length ? '<div class="bd-card__tags">' + BD.tagHtml(item.tags, 20) + '</div>' : '',
+        source ? '<p class="bd-source">参考资料：<button class="bd-link" data-act="open-link" data-url="' + U.attr(source) + '">' + U.esc(source.replace(/^https?:\/\//, '')) + '</button></p>' : '',
+        '  </article>',
+        '</div>'
+      ].join(''),
+      footer: (BD.readOnly && BD.readOnly()
+        ? '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+        : '<button class="bd-btn bd-btn--danger-ghost" data-act="delete-book" data-id="' + U.attr(item.id) + '">' + BD.ICON.trash + '撤下这本</button>' +
+          '<span class="bd-spacer"></span>' +
+          '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>' +
+          '<button class="bd-btn bd-btn--gold" data-act="edit-book" data-id="' + U.attr(item.id) + '">' + BD.ICON.edit + '编辑</button>')
+    });
+  };
+
+  function openBookEditor(item) {
+    var editing = item || {
+      id: '', title: '', category: '科普', intro: '', content: '', tags: [], source: '', photoId: '', photoUrl: ''
+    };
+    var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
+    var catOptions = categoriesOf(BD.getState().books);
+
+    BD.modal.open({
+      title: item ? '编辑册子' : '放一本书进书房',
+      kicker: item ? 'EDIT' : 'NEW VOLUME',
+      size: 'wide',
+      body: [
+        '<div class="bd-editor">',
+        '  <div class="bd-editor__media">',
+        kit.photoPanelHtml(editing, '封面可以是一张画、一页手稿，或者留空，让它保持「待收录」的样子。'),
+        kit.wikiPanelHtml('科学名词或主题，例如：潮间带 / 水彩'),
+        '  </div>',
+        '  <div class="bd-editor__fields">',
+        '    <div class="bd-form bd-form--two">',
+        kit.field('标题 *', kit.input('title', editing.title, '给这本册子起个名字')),
+        kit.field('分类', '<input class="bd-input" data-field="category" list="bd-cat-list" value="' + U.attr(editing.category) + '" placeholder="科普 / 绘画教程">' +
+          '<datalist id="bd-cat-list">' + catOptions.map(function (c) { return '<option value="' + U.attr(c) + '"></option>'; }).join('') + '</datalist>'),
+        '    </div>',
+        kit.field('简介', kit.textarea('intro', editing.intro, 2, '一两句话，告诉未来的自己这本写了什么')),
+        kit.field('正文', kit.textarea('content', editing.content, 12, '支持简单 Markdown：## 小标题、- 列表、1. 步骤、**重点**')),
+        '    <div class="bd-form bd-form--two">',
+        kit.field('标签', kit.input('tags', (editing.tags || []).join('，'), '用逗号分隔')),
+        kit.field('参考资料链接', kit.input('source', editing.source, 'https://…（可选）')),
+        '    </div>',
+        '  </div>',
+        '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">先不写</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="save-book" data-id="' + U.attr(editing.id) + '">' + BD.ICON.check + '放上书架</button>'
+    });
+
+    var root = BD.modalRoot();
+    root.__photoState = photoState;
+    kit.bindPhoto(root, photoState);
+    kit.bindWiki(root, {
+      fill: function (result) {
+        var intro = root.querySelector('[data-field="intro"]');
+        var content = root.querySelector('[data-field="content"]');
+        var source = root.querySelector('[data-field="source"]');
+        if (intro && !intro.value.trim()) intro.value = U.clampText(result.extract, 120);
+        if (content) content.value = (content.value ? content.value + '\n\n' : '') + '## ' + result.title + '\n' + result.extract;
+        if (source && !source.value.trim()) source.value = result.url;
+        BD.toast('参考资料已填入');
+      },
+      image: function (result) {
+        if (result.thumb) kit.fillPhotoFromWiki(root, photoState, result);
+      }
+    });
+    var wikiInput = root.querySelector('[data-role="wiki-q"]');
+    if (wikiInput) wikiInput.value = editing.title || '';
+  }
+
+  BD.on('new-book', function () { openBookEditor(null); });
+  BD.on('open-book', function (el) {
+    BD.openBookDetail(el.getAttribute('data-id'));
+  });
+  BD.on('edit-book', function (el) {
+    var id = el.getAttribute('data-id');
+    var item = BD.getState().books.filter(function (x) { return x.id === id; })[0];
+    if (item) openBookEditor(item);
+  });
+
+  BD.on('save-book', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var title = kit.read(root, 'title');
+    if (!title) { BD.toast('先给它一个标题'); return; }
+    var st = BD.getState();
+    var id = el.getAttribute('data-id');
+    var existing = id ? st.books.filter(function (x) { return x.id === id; })[0] : null;
+    var photoState = root.__photoState || { newPhoto: null, cleared: false, photoUrl: '' };
+    var photoId = existing ? (existing.photoId || '') : '';
+    var photoUrl = existing ? (existing.photoUrl || '') : '';
+
+    if (photoState.newPhoto) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = BD.photos.put(photoState.newPhoto);
+      photoUrl = '';
+    } else if (photoState.cleared) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = '';
+    } else if (photoState.photoUrl && photoState.photoUrl !== photoUrl) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = photoState.photoUrl;
+    }
+
+    var record = {
+      id: id || U.uid('bk'),
+      title: title,
+      category: kit.read(root, 'category') || '科普',
+      intro: kit.read(root, 'intro'),
+      content: kit.read(root, 'content'),
+      tags: U.tags(kit.read(root, 'tags')),
+      source: kit.read(root, 'source'),
+      photoId: photoId,
+      photoUrl: photoUrl,
+      createdAt: existing ? existing.createdAt : new Date().toISOString()
+    };
+
+    if (existing) {
+      st.books = st.books.map(function (x) { return x.id === id ? record : x; });
+    } else {
+      st.books.unshift(record);
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderStudy();
+    BD.renderHome();
+    BD.toast(existing ? '册子已更新' : '已放上书架');
+  });
+
+  BD.on('delete-book', function (el) {
+    var id = el.getAttribute('data-id');
+    var st = BD.getState();
+    var item = st.books.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    if (!window.confirm('把「' + (item.title || '这本册子') + '」从书房撤下？')) return;
+    if (item.photoId) BD.photos.remove(item.photoId);
+    st.books = st.books.filter(function (x) { return x.id !== id; });
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderStudy();
+    BD.renderHome();
+    BD.toast('已撤下');
+  });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 50-shelf.js ===== */
+/* 北斗杂货铺 · 货架：手作周边、规格与成本 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var kit = BD.kit;
+  var filterState = { q: '', category: '' };
+
+  var BASE_CATEGORIES = ['徽章', '亚克力', '印刷品', '布艺', '贴纸', '其他'];
+
+  function categoriesOf(list) {
+    var out = BASE_CATEGORIES.slice();
+    list.forEach(function (item) {
+      var cat = String(item.category || '').trim();
+      if (cat && out.indexOf(cat) < 0) out.push(cat);
+    });
+    return out;
+  }
+
+  function num(value) {
+    var n = parseFloat(value);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function unitCost(item) {
+    return num(item.costMaterial) + num(item.costLabor) + num(item.costPackage) + num(item.costOther);
+  }
+
+  function matches(item, q, category) {
+    if (category && item.category !== category) return false;
+    if (!q) return true;
+    var haystack = [item.name, item.category, item.spec, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
+    return haystack.indexOf(q.toLowerCase()) >= 0;
+  }
+
+  BD.renderShelf = function () {
+    var section = BD.root && BD.root.querySelector('[data-view="shelf"]');
+    if (!section) return;
+    var st = BD.getState();
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var list = st.goods.slice().sort(function (a, b) {
+      return String(b.createdAt).localeCompare(String(a.createdAt));
+    });
+    var cats = categoriesOf(list);
+    var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.category); });
+
+    var totalCost = 0;
+    var totalRevenue = 0;
+    list.forEach(function (item) {
+      var qty = Math.max(0, parseInt(item.qty, 10) || 0);
+      totalCost += unitCost(item) * (qty || 1);
+      totalRevenue += num(item.price) * (qty || 1);
+    });
+
+    var chips = ['<button class="bd-chip' + (filterState.category ? '' : ' is-on') + '" data-act="shelf-cat" data-cat="">全部<span>' + list.length + '</span></button>'];
+    cats.forEach(function (cat) {
+      var count = list.filter(function (item) { return item.category === cat; }).length;
+      if (!count && BASE_CATEGORIES.indexOf(cat) < 0) return;
+      chips.push('<button class="bd-chip' + (filterState.category === cat ? ' is-on' : '') + '" data-act="shelf-cat" data-cat="' + U.attr(cat) + '">' + U.esc(cat) + (count ? '<span>' + count + '</span>' : '') + '</button>');
+    });
+
+    var cards = shown.map(function (item) {
+      var qty = Math.max(0, parseInt(item.qty, 10) || 0);
+      var cost = unitCost(item);
+      var price = num(item.price);
+      var margin = price > 0 ? ((price - cost) / price) * 100 : 0;
+      return '<article class="bd-good" data-act="open-good" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="查看 ' + U.attr(item.name) + '">' +
+        '<div class="bd-good__cover">' + BD.coverHtml(item) + '<span class="bd-good__cat">' + U.esc(item.category || '周边') + '</span></div>' +
+        '<div class="bd-good__body">' +
+        '<h3 class="bd-good__name">' + U.esc(item.name || '未命名周边') + '</h3>' +
+        '<p class="bd-good__spec">' + U.esc(U.clampText(item.spec, 60) || '规格待补') + '</p>' +
+        '<div class="bd-good__numbers">' +
+        '<span><i>单件成本</i><b>¥' + U.money(cost) + '</b></span>' +
+        '<span><i>售价</i><b>¥' + U.money(price) + '</b></span>' +
+        '<span><i>数量</i><b>' + qty + ' 件</b></span>' +
+        '</div>' +
+        '<p class="bd-good__margin">' + (price > 0 ? '毛利率约 ' + margin.toFixed(0) + '%' : '还没有定价') + '</p>' +
+        '</div></article>';
+    }).join('');
+
+    section.innerHTML = [
+      '<div class="bd-section">',
+      '  <header class="bd-section__head">',
+      '    <div class="bd-section__intro">',
+      '      <p class="bd-kicker"><span></span>THE SHELF · SMALL BATCH<span></span></p>',
+      '      <h1 class="bd-page-title">货架<span class="bd-page-title__count">' + list.length + '</span></h1>',
+      '      <p class="bd-page-desc">自己做的周边：规格、材料、人工与包装都记在这里，成本一目了然，定价就不再凭感觉。</p>',
+      '    </div>',
+      ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-good">' + BD.ICON.plus + '记一件周边</button>',
+      '  </header>',
+      '  <div class="bd-ledger">',
+      '    <div class="bd-ledger__cell"><span>在架</span><b>' + list.length + '</b><i>种周边</i></div>',
+      '    <div class="bd-ledger__cell"><span>总成本</span><b>¥' + U.money(totalCost) + '</b><i>按数量合计</i></div>',
+      '    <div class="bd-ledger__cell"><span>预计售价</span><b>¥' + U.money(totalRevenue) + '</b><i>若全部售出</i></div>',
+      '    <div class="bd-ledger__cell bd-ledger__cell--accent"><span>预计毛利</span><b>¥' + U.money(totalRevenue - totalCost) + '</b><i>售价 − 成本</i></div>',
+      '  </div>',
+      '  <div class="bd-toolbar">',
+      '    <div class="bd-search-inline">',
+      '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
+      '      <input class="bd-input" data-role="shelf-filter" value="' + U.attr(filterState.q) + '" placeholder="按名称、工艺或备注查找…" aria-label="筛选货架">',
+      '    </div>',
+      '    <div class="bd-chips">' + chips.join('') + '</div>',
+      '  </div>',
+      '  <div class="bd-goods">',
+      cards || BD.emptyHtml('货架上还没有东西', ro ? '站长还没有上架周边。' : '做过的徽章、立牌、贴纸，记下它们的规格与成本，慢慢就成了一本小账。', ro ? '' : '记第一件周边', 'new-good'),
+      '  </div>',
+      '</div>'
+    ].join('\n');
+  };
+
+  BD.on('shelf-cat', function (el) {
+    filterState.category = el.getAttribute('data-cat') || '';
+    BD.renderShelf();
+  });
+
+  BD.filterShelf = function (value) {
+    filterState.q = String(value || '');
+    BD.renderShelf();
+    var input = BD.root.querySelector('[data-role="shelf-filter"]');
+    if (input && input.value !== filterState.q) input.value = filterState.q;
+  };
+
+  BD.openGoodDetail = function (id) {
+    var item = BD.getState().goods.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    var qty = Math.max(0, parseInt(item.qty, 10) || 0);
+    var cost = unitCost(item);
+    var price = num(item.price);
+    var rows = [
+      ['材料', num(item.costMaterial)],
+      ['人工', num(item.costLabor)],
+      ['包装', num(item.costPackage)],
+      ['其他', num(item.costOther)]
+    ].map(function (row) {
+      return '<tr><th>' + row[0] + '</th><td>¥' + U.money(row[1]) + '</td></tr>';
+    }).join('');
+
+    BD.modal.open({
+      title: item.name || '未命名周边',
+      kicker: 'HANDMADE · ' + (item.category || '周边'),
+      size: 'wide',
+      body: [
+        '<div class="bd-detail">',
+        '  <div class="bd-detail__media">' + BD.coverHtml(item) + '<p class="bd-detail__caption">' + U.esc(item.spec || '规格待补') + '</p></div>',
+        '  <div class="bd-detail__info">',
+        '    <dl class="bd-fields">',
+        BD.fieldHtml('规格', item.spec ? U.esc(item.spec) : '<span class="bd-muted">待补</span>'),
+        BD.fieldHtml('数量', qty + ' 件'),
+        BD.fieldHtml('制作日期', U.esc(U.dateLabel(item.date || item.createdAt))),
+        BD.fieldHtml('备注', item.note ? U.esc(item.note) : '<span class="bd-muted">—</span>'),
+        item.tags && item.tags.length ? BD.fieldHtml('标签', BD.tagHtml(item.tags, 20)) : '',
+        '    </dl>',
+        '    <div class="bd-cost">',
+        '      <table class="bd-cost__table"><tbody>' + rows +
+        '<tr class="bd-cost__sum"><th>单件成本</th><td>¥' + U.money(cost) + '</td></tr></tbody></table>',
+        '      <div class="bd-cost__result">',
+        '        <p><span>售价</span><b>¥' + U.money(price) + '</b></p>',
+        '        <p><span>单件毛利</span><b>¥' + U.money(price - cost) + '</b></p>',
+        '        <p><span>整批成本</span><b>¥' + U.money(cost * (qty || 1)) + '</b></p>',
+        '        <p><span>整批毛利</span><b>¥' + U.money((price - cost) * (qty || 1)) + '</b></p>',
+        '      </div>',
+        '    </div>',
+        '  </div>',
+        '</div>'
+      ].join(''),
+      footer: (BD.readOnly && BD.readOnly()
+        ? '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+        : '<button class="bd-btn bd-btn--danger-ghost" data-act="delete-good" data-id="' + U.attr(item.id) + '">' + BD.ICON.trash + '下架</button>' +
+          '<span class="bd-spacer"></span>' +
+          '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>' +
+          '<button class="bd-btn bd-btn--gold" data-act="edit-good" data-id="' + U.attr(item.id) + '">' + BD.ICON.edit + '编辑</button>')
+    });
+  };
+
+  function costSpans(item) {
+    var cost = unitCost(item);
+    return '<span>单件成本 <b>¥' + U.money(cost) + '</b></span>' +
+      '<span>整批成本 <b>¥' + U.money(cost * (parseInt(item.qty, 10) || 1)) + '</b></span>' +
+      '<span>单件毛利 <b>¥' + U.money(num(item.price) - cost) + '</b></span>';
+  }
+
+  function costPreviewHtml(item) {
+    return '<div class="bd-cost-preview" data-role="cost-preview">' + costSpans(item) + '</div>';
+  }
+
+  function openGoodEditor(item) {
+    var editing = item || {
+      id: '', name: '', category: '徽章', spec: '', qty: 10,
+      costMaterial: 0, costLabor: 0, costPackage: 0, costOther: 0, price: 0,
+      note: '', tags: [], date: U.today(), photoId: '', photoUrl: ''
+    };
+    var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
+    var cats = categoriesOf(BD.getState().goods);
+
+    BD.modal.open({
+      title: item ? '编辑周边记录' : '记一件周边',
+      kicker: item ? 'EDIT' : 'NEW ITEM',
+      size: 'wide',
+      body: [
+        '<div class="bd-editor">',
+        '  <div class="bd-editor__media">',
+        kit.photoPanelHtml(editing, '拍一张成品照；没有的话，会先配一张「待收录」的图。'),
+        '    <div class="bd-cost-help">',
+        '      <h3>成本怎么记</h3>',
+        '      <p>材料、人工、包装、其他四项相加得到单件成本；整批成本再乘以数量。定价前先看看毛利，别把手作卖成亏本。</p>',
+        '    </div>',
+        '  </div>',
+        '  <div class="bd-editor__fields">',
+        '    <div class="bd-form bd-form--two">',
+        kit.field('名称 *', kit.input('name', editing.name, '例如：北斗七星徽章')),
+        kit.field('类别', '<input class="bd-input" data-field="category" list="bd-good-cats" value="' + U.attr(editing.category) + '">' +
+          '<datalist id="bd-good-cats">' + cats.map(function (c) { return '<option value="' + U.attr(c) + '"></option>'; }).join('') + '</datalist>'),
+        '    </div>',
+        kit.field('规格（尺寸 / 材质 / 工艺）', kit.textarea('spec', editing.spec, 2, '黄铜镀金 · 直径 32mm · 珐琅填色')),
+        '    <div class="bd-form bd-form--three">',
+        kit.field('数量', '<input class="bd-input" type="number" min="0" step="1" data-field="qty" value="' + U.attr(editing.qty) + '">'),
+        kit.field('材料成本', '<input class="bd-input" type="number" min="0" step="0.01" data-cost="costMaterial" data-field="costMaterial" value="' + U.attr(editing.costMaterial) + '">'),
+        kit.field('人工成本', '<input class="bd-input" type="number" min="0" step="0.01" data-cost="costLabor" data-field="costLabor" value="' + U.attr(editing.costLabor) + '">'),
+        kit.field('包装成本', '<input class="bd-input" type="number" min="0" step="0.01" data-cost="costPackage" data-field="costPackage" value="' + U.attr(editing.costPackage) + '">'),
+        kit.field('其他成本', '<input class="bd-input" type="number" min="0" step="0.01" data-cost="costOther" data-field="costOther" value="' + U.attr(editing.costOther) + '">'),
+        kit.field('单件售价', '<input class="bd-input" type="number" min="0" step="0.01" data-cost="price" data-field="price" value="' + U.attr(editing.price) + '">'),
+        '    </div>',
+        costPreviewHtml(editing),
+        kit.field('备注 / 制作心得', kit.textarea('note', editing.note, 3, '哪一批的颜色最好？哪里翻车了？')),
+        '    <div class="bd-form bd-form--two">',
+        kit.field('标签', kit.input('tags', (editing.tags || []).join('，'), '用逗号分隔')),
+        kit.field('制作日期', '<input class="bd-input" type="date" data-field="date" value="' + U.attr(editing.date || U.today()) + '">'),
+        '    </div>',
+        '  </div>',
+        '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">先不记</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="save-good" data-id="' + U.attr(editing.id) + '">' + BD.ICON.check + '放上货架</button>'
+    });
+
+    var root = BD.modalRoot();
+    root.__photoState = photoState;
+    kit.bindPhoto(root, photoState);
+
+    var preview = root.querySelector('[data-role="cost-preview"]');
+    root.addEventListener('input', function (event) {
+      var target = event.target;
+      if (!target || !target.hasAttribute || !target.hasAttribute('data-cost')) return;
+      if (!target.hasAttribute('data-field')) return;
+      var draft = {
+        qty: kit.read(root, 'qty'),
+        costMaterial: kit.read(root, 'costMaterial'),
+        costLabor: kit.read(root, 'costLabor'),
+        costPackage: kit.read(root, 'costPackage'),
+        costOther: kit.read(root, 'costOther'),
+        price: kit.read(root, 'price')
+      };
+      if (preview) preview.innerHTML = costSpans(draft);
+    });
+  }
+
+  BD.on('new-good', function () { openGoodEditor(null); });
+  BD.on('open-good', function (el) {
+    BD.openGoodDetail(el.getAttribute('data-id'));
+  });
+  BD.on('edit-good', function (el) {
+    var id = el.getAttribute('data-id');
+    var item = BD.getState().goods.filter(function (x) { return x.id === id; })[0];
+    if (item) openGoodEditor(item);
+  });
+
+  BD.on('save-good', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var name = kit.read(root, 'name');
+    if (!name) { BD.toast('先写个名字吧'); return; }
+    var st = BD.getState();
+    var id = el.getAttribute('data-id');
+    var existing = id ? st.goods.filter(function (x) { return x.id === id; })[0] : null;
+    var photoState = root.__photoState || { newPhoto: null, cleared: false, photoUrl: '' };
+    var photoId = existing ? (existing.photoId || '') : '';
+    var photoUrl = existing ? (existing.photoUrl || '') : '';
+
+    if (photoState.newPhoto) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = BD.photos.put(photoState.newPhoto);
+      photoUrl = '';
+    } else if (photoState.cleared) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = '';
+    } else if (photoState.photoUrl && photoState.photoUrl !== photoUrl) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = photoState.photoUrl;
+    }
+
+    var record = {
+      id: id || U.uid('gd'),
+      name: name,
+      category: kit.read(root, 'category') || '周边',
+      spec: kit.read(root, 'spec'),
+      qty: Math.max(0, parseInt(kit.read(root, 'qty'), 10) || 0),
+      costMaterial: num(kit.read(root, 'costMaterial')),
+      costLabor: num(kit.read(root, 'costLabor')),
+      costPackage: num(kit.read(root, 'costPackage')),
+      costOther: num(kit.read(root, 'costOther')),
+      price: num(kit.read(root, 'price')),
+      note: kit.read(root, 'note'),
+      tags: U.tags(kit.read(root, 'tags')),
+      date: kit.read(root, 'date') || U.today(),
+      photoId: photoId,
+      photoUrl: photoUrl,
+      createdAt: existing ? existing.createdAt : new Date().toISOString()
+    };
+
+    if (existing) {
+      st.goods = st.goods.map(function (x) { return x.id === id ? record : x; });
+    } else {
+      st.goods.unshift(record);
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderShelf();
+    BD.renderHome();
+    BD.toast(existing ? '记录已更新' : '已放上货架');
+  });
+
+  BD.on('delete-good', function (el) {
+    var id = el.getAttribute('data-id');
+    var st = BD.getState();
+    var item = st.goods.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    if (!window.confirm('把「' + (item.name || '这件周边') + '」从货架下架？')) return;
+    if (item.photoId) BD.photos.remove(item.photoId);
+    st.goods = st.goods.filter(function (x) { return x.id !== id; });
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderShelf();
+    BD.renderHome();
+    BD.toast('已下架');
+  });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 60-app.js ===== */
+/* 北斗杂货铺 · 设置、备份、挂载 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+
+  function counts() {
+    var st = BD.getState();
+    return {
+      specimens: st.specimens.length,
+      books: st.books.length,
+      goods: st.goods.length,
+      notes: st.notes.length,
+      essays: st.essays.length,
+      photos: Object.keys(BD.photos.data).length
+    };
+  }
+
+  function storageLabel() {
+    var base = BD.storage.label();
+    if (BD.storage.mode === 'xhs') return base + '；照片同样存于容器缓存';
+    if (BD.photos.mode === 'idb') return base + '；照片存于 IndexedDB';
+    if (BD.photos.mode === 'local') return base + '；照片退回浏览器本地存储';
+    return base + '；照片仅在本次会话';
+  }
+
+  /* 公开网站默认只读：只有配置了 GitHub token 的站长设备可以编辑/发布 */
+  BD.readOnly = function () {
+    if (!BD.config.visitorMode) return false;
+    if (!BD.cloud || !BD.cloud.enabled) return false;
+    return !BD.cloud.isPublisher();
+  };
+
+  function syncStatusText() {
+    var cfg = BD.cloud && BD.cloud.getConfig ? BD.cloud.getConfig() : null;
+    var meta = BD.getState().meta || {};
+    var parts = [];
+    if (cfg && cfg.repo) {
+      parts.push('仓库 ' + cfg.repo + ' · 分支 ' + (cfg.branch || 'main'));
+    } else {
+      parts.push('还没有配置仓库');
+    }
+    parts.push(cfg && cfg.token ? '已保存 token，可发布' : '没有 token，当前只读');
+    if (meta.publishedAt) {
+      parts.push('上次发布 ' + String(meta.publishedAt).slice(0, 16).replace('T', ' '));
+    }
+    if (BD.cloud && BD.cloud.lastError) parts.push('上次错误：' + BD.cloud.lastError);
+    return parts.join(' · ');
+  }
+
+  function syncField(name, label, value, type, placeholder) {
+    return '<label class="bd-field-label">' + U.esc(label) +
+      '<input class="bd-input" type="' + (type || 'text') + '" data-sync="' + name + '" value="' + U.attr(value || '') + '" placeholder="' + U.attr(placeholder || '') + '"' +
+      (name === 'token' ? ' autocomplete="off" spellcheck="false"' : '') + '>' +
+      '</label>';
+  }
+
+  function readSyncForm(root) {
+    function value(name) {
+      var el = root.querySelector('[data-sync="' + name + '"]');
+      return el ? el.value.trim() : '';
+    }
+    return {
+      repo: value('repo'),
+      branch: value('branch'),
+      token: value('token'),
+      siteBase: value('siteBase'),
+      dataPath: value('dataPath'),
+      photosDir: value('photosDir')
+    };
+  }
+
+  function emptyState() {
+    var base = BD.defaultState();
+    base.specimens = [];
+    base.books = [];
+    base.goods = [];
+    base.notes = [];
+    base.essays = [];
+    base.ui.coverSeen = true;
+    return base;
+  }
+
+  function exportPayload() {
+    return {
+      app: 'beidou-shop',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      state: BD.getState(),
+      photos: BD.photos.data
+    };
+  }
+
+  BD.on('export-data', function () {
+    var json = JSON.stringify(exportPayload());
+    if (BD.downloadJson && BD.config.download) {
+      var done = false;
+      try {
+        done = BD.downloadJson(json, 'beidou-shop-' + U.today().replace(/-/g, '') + '.json');
+      } catch (err) {
+        done = false;
+      }
+      if (done) {
+        BD.toast('备份文件已开始下载');
+        return;
+      }
+    }
+    BD.modal.open({
+      title: '复制这份备份',
+      kicker: 'BACKUP · JSON',
+      size: 'wide',
+      body: [
+        '<p class="bd-hint">离线小工具不能直接下载文件。请长按下面的文本全选、复制，粘贴到电脑的记事本里保存为 <code>.json</code>；下次在「导入备份」里选这个文件即可。</p>',
+        '<textarea class="bd-input bd-textarea bd-backup-text" rows="14" readonly data-role="backup-text">' + U.esc(json) + '</textarea>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--gold" data-act="close-modal">记下了</button>'
+    });
+    var area = BD.modalRoot().querySelector('[data-role="backup-text"]');
+    if (area) {
+      area.focus();
+      area.select && area.select();
+    }
+  });
+
+  function importPayload(text) {
+    var parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (err) {
+      BD.toast('这不是有效的备份文件');
+      return;
+    }
+    if (!parsed || parsed.app !== 'beidou-shop' || !parsed.state) {
+      BD.toast('备份格式不匹配');
+      return;
+    }
+    if (!window.confirm('导入会覆盖当前的全部档案、便签与随笔，确定继续吗？')) return;
+    var photoCount = parsed.photos ? Object.keys(parsed.photos).length : 0;
+    BD.photos.importAll(parsed.photos || {}, function () {
+      BD.replaceState(parsed.state);
+      BD.modal.close();
+      BD.refresh();
+      BD.setPage('home');
+      BD.toast('已导入 ' + (photoCount ? photoCount + ' 张图片，' : '') + '内容恢复完成');
+    });
+  }
+
+  BD.on('import-file', function () {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.style.display = 'none';
+    (BD.root || document.body).appendChild(input);
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file) { if (input.parentNode) input.parentNode.removeChild(input); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        if (input.parentNode) input.parentNode.removeChild(input);
+        importPayload(String(reader.result || ''));
+      };
+      reader.onerror = function () {
+        if (input.parentNode) input.parentNode.removeChild(input);
+        BD.toast('读取文件失败');
+      };
+      reader.readAsText(file);
+    });
+    input.click();
+  });
+
+  BD.on('open-import-text', function () {
+    BD.modal.open({
+      title: '粘贴备份文本',
+      kicker: 'RESTORE',
+      size: 'wide',
+      body: [
+        '<p class="bd-hint">把之前复制出来的备份 JSON 整段粘贴进来。</p>',
+        '<textarea class="bd-input bd-textarea" rows="10" data-role="import-text" placeholder=\'{"app":"beidou-shop", ...}\'></textarea>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">取消</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="do-import-text">导入</button>'
+    });
+  });
+
+  BD.on('do-import-text', function () {
+    var area = BD.modalRoot().querySelector('[data-role="import-text"]');
+    if (!area || !area.value.trim()) { BD.toast('还没有粘贴内容'); return; }
+    importPayload(area.value.trim());
+  });
+
+  BD.on('clear-all', function () {
+    if (!window.confirm('清空所有标本、书房、货架、便签与随笔？图片也会一起删除，且不可恢复。')) return;
+    var state = emptyState();
+    var keys = Object.keys(BD.photos.data);
+    keys.forEach(function (key) { BD.photos.remove(key); });
+    BD.storage.blockWrites = false;
+    BD.storage.readFailed = false;
+    BD.storage.warned = false;
+    BD.replaceState(state);
+    BD.modal.close();
+    BD.refresh();
+    BD.setPage('home');
+    BD.toast('已经清空，可以重新开始了');
+  });
+
+  BD.on('load-demo', function () {
+    if (!window.confirm('载入一组示例档案？当前内容会被替换。')) return;
+    BD.replaceState(BD.defaultState());
+    BD.modal.close();
+    BD.refresh();
+    BD.setPage('home');
+    BD.toast('示例已就位');
+  });
+
+  BD.on('replay-curtain', function () {
+    BD.modal.close();
+    var curtain = BD.root.querySelector('[data-role="curtain"]');
+    if (!curtain) return;
+    curtain.removeAttribute('hidden');
+    curtain.classList.remove('is-open');
+    void curtain.offsetWidth;
+  });
+
+  BD.on('open-curtain', function () {
+    var curtain = BD.root.querySelector('[data-role="curtain"]');
+    if (!curtain) return;
+    curtain.classList.add('is-open');
+    BD.getState().ui.coverSeen = true;
+    BD.saveState();
+    setTimeout(function () {
+      if (curtain.classList.contains('is-open')) curtain.setAttribute('hidden', 'hidden');
+      var input = BD.root.querySelector('[data-role="home-search"]');
+      if (input && typeof input.blur === 'function') input.blur();
+    }, 1500);
+  });
+
+  BD.openSettings = function () {
+    var c = counts();
+    var isOffline = !BD.config.search;
+    var ro = BD.readOnly();
+    var cloudEnabled = !!(BD.cloud && BD.cloud.enabled);
+    var cfg = cloudEnabled ? (BD.cloud.getConfig() || {}) : {};
+    var meta = BD.getState().meta || {};
+    var adminOpen = ro ? '' : ' open';
+
+    var syncBlock = cloudEnabled ? [
+      '  <section class="bd-settings__block">',
+      '    <h3>线上同步 · GitHub</h3>',
+      '    <p class="bd-hint">站长在自己的设备上配置一次。发布后，打开网页版的所有人都会看到同一份图鉴；访客只读，不需要 token。</p>',
+      '    <div class="bd-form bd-form--two bd-syncform">',
+      syncField('repo', '仓库（owner/repo）', cfg.repo, 'text', 'winni/beidou-shop'),
+      syncField('branch', '分支', cfg.branch || 'main', 'text', 'main'),
+      syncField('siteBase', '站点地址（照片外链）', cfg.siteBase, 'text', 'https://winni.github.io/beidou-shop/'),
+      syncField('dataPath', '数据文件路径', cfg.dataPath || 'data/site.json', 'text', 'data/site.json'),
+      syncField('photosDir', '照片目录', cfg.photosDir || 'data/photos', 'text', 'data/photos'),
+      syncField('token', 'Fine-grained token（只存本机）', cfg.token, 'password', 'github_pat_…'),
+      '    </div>',
+      '    <div class="bd-settings__row">',
+      '      <button class="bd-btn bd-btn--ghost" data-act="sync-save">保存配置</button>',
+      '      <button class="bd-btn bd-btn--gold" data-act="sync-publish">' + BD.ICON.upload + '发布到线上</button>',
+      '      <button class="bd-btn bd-btn--ghost" data-act="sync-pull">' + BD.ICON.download + '从线上读取</button>',
+      '      <button class="bd-btn bd-btn--danger-ghost" data-act="sync-clear">清除 token</button>',
+      '    </div>',
+      '    <p class="bd-hint" data-role="sync-status">' + U.esc(syncStatusText()) + '</p>',
+      '    <p class="bd-hint">token 获取：GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens，只勾选这个仓库，权限选 <b>Contents: Read and write</b>。token 只存在这台设备的浏览器里，不会写进网页或仓库；泄露后到 GitHub 撤销即可。</p>',
+      '    <p class="bd-hint">发布后 GitHub Pages 需要约 1 分钟重新构建；访客刷新页面即可看到新内容。照片会作为独立文件提交，仓库建议控制在 1GB 以内。</p>',
+      '  </section>'
+    ].join('') : [
+      '  <section class="bd-settings__block">',
+      '    <h3>线上同步</h3>',
+      '    <p class="bd-hint">离线小工具不能联网同步。请在桌面网页版配置 GitHub 发布；这里的内容只保存在本机。</p>',
+      '  </section>'
+    ].join('');
+
+    BD.modal.open({
+      title: '备份与设置',
+      kicker: 'THE LEDGER',
+      size: 'wide',
+      body: [
+        '<div class="bd-settings">',
+        '  <section class="bd-settings__block">',
+        '    <h3>这间屋子</h3>',
+        '    <div class="bd-statgrid">',
+        '      <div><b>' + c.specimens + '</b><span>标本</span></div>',
+        '      <div><b>' + c.books + '</b><span>册子</span></div>',
+        '      <div><b>' + c.goods + '</b><span>周边</span></div>',
+        '      <div><b>' + (c.notes + c.essays) + '</b><span>便签与随笔</span></div>',
+        '      <div><b>' + c.photos + '</b><span>张照片</span></div>',
+        '    </div>',
+        '    <p class="bd-hint">照片存放：' + U.esc(storageLabel()) + '。换设备时，站长用「发布到线上」；访客打开网页会自动读取线上版本。</p>',
+        BD.storage.blockWrites ? '    <p class="bd-warn">当前无法写入本地数据（读取失败或容器版本过低），编辑只在本次打开期间有效。请立即导出备份；确认不需要旧数据后，可用下方「清空所有内容」重新开始。</p>' : '',
+        ro ? '    <p class="bd-hint bd-readonly-hint" data-role="readonly-hint">你现在是访客浏览模式：这些内容由站长发布，不能在这里修改。若你是站长，展开下方「站长入口」填写 token。</p>' : '',
+        '  </section>',
+        '  <details class="bd-admin"' + adminOpen + '>',
+        '    <summary>站长入口 · 发布、备份与示例</summary>',
+        '    <div class="bd-admin__body">',
+        syncBlock,
+        '      <section class="bd-settings__block">',
+        '        <h3>本地备份与迁移</h3>',
+        '        <div class="bd-settings__row">',
+        '          <button class="bd-btn bd-btn--ghost" data-act="export-data">' + BD.ICON.download + '导出全部数据</button>',
+        '          <button class="bd-btn bd-btn--ghost" data-act="import-file">' + BD.ICON.upload + '导入备份文件</button>',
+        '          <button class="bd-btn bd-btn--ghost" data-act="open-import-text">粘贴备份文本</button>',
+        '        </div>',
+        '        <p class="bd-hint">导出的是一个 JSON 文件，包含全部文字和压缩后的照片。导入会覆盖当前内容。</p>',
+        '      </section>',
+        '      <section class="bd-settings__block">',
+        '        <h3>开场与示例</h3>',
+        '        <div class="bd-settings__row">',
+        '          <button class="bd-btn bd-btn--ghost" data-act="replay-curtain">重看帷幕</button>',
+        '          <button class="bd-btn bd-btn--ghost" data-act="load-demo">载入示例档案</button>',
+        '          <button class="bd-btn bd-btn--danger-ghost" data-act="clear-all">清空所有内容</button>',
+        '        </div>',
+        '      </section>',
+        '    </div>',
+        '  </details>',
+        '  <section class="bd-settings__block">',
+        '    <h3>关于</h3>',
+        '    <p class="bd-about-text">北斗杂货铺 v' + BD.version + '。一间收着标本、书页、手作和一点夜色的铺子。' +
+        (meta.publishedAt ? '当前展示的是 ' + U.esc(String(meta.publishedAt).slice(0, 16).replace('T', ' ')) + ' 发布的线上版本。' : '') +
+        '资料检索使用维基百科公开接口；检索到的文字与图片请留意原始授权，正式收录前建议核对。' +
+        (isOffline ? '当前为离线小工具版本：不能联网检索，也不能下载文件，请用「粘贴备份」方式迁移数据。' : '') +
+        '</p>',
+        '  </section>',
+        '</div>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上账本</button>'
+    });
+  };
+
+  BD.on('open-settings', function () { BD.openSettings(); });
+
+  /* ---------- 线上同步动作 ---------- */
+  BD.on('sync-save', function () {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var form = readSyncForm(root);
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(form.repo)) {
+      BD.toast('仓库格式应为 owner/repo');
+      return;
+    }
+    BD.cloud.saveConfig(form);
+    BD.refresh();
+    var status = root.querySelector('[data-role="sync-status"]');
+    if (status) status.textContent = '已保存 · ' + syncStatusText();
+    var hint = root.querySelector('[data-role="readonly-hint"]');
+    if (hint && BD.cloud.isPublisher()) hint.textContent = '已保存 token，站长模式已解锁，可以编辑和发布。';
+    BD.toast('同步配置已保存');
+  });
+
+  BD.on('sync-publish', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    if (!BD.cloud || !BD.cloud.enabled) { BD.toast('当前版本不能联网发布'); return; }
+    var form = readSyncForm(root);
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(form.repo)) {
+      BD.toast('仓库格式应为 owner/repo');
+      return;
+    }
+    if (!form.token) { BD.toast('发布需要填写 Fine-grained token'); return; }
+    BD.cloud.saveConfig(form);
+    var status = root.querySelector('[data-role="sync-status"]');
+    var original = el.innerHTML;
+    el.disabled = true;
+    function progress(text) {
+      if (status) status.textContent = text;
+    }
+    progress('准备发布…');
+    BD.cloud.publish(progress).then(function (result) {
+      el.disabled = false;
+      el.innerHTML = original;
+      if (status) {
+        status.textContent = '已发布 ' + result.photos + ' 张照片 · ' + String(result.publishedAt).slice(0, 16).replace('T', ' ') + '。等 Pages 重建后访客可见。';
+      }
+      BD.refresh();
+      BD.toast('已发布到线上，约 1 分钟后访客可见');
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = original;
+      var message = err && err.message ? err.message : String(err);
+      if (status) status.textContent = '发布失败：' + message;
+      BD.toast('发布失败：' + message);
+    });
+  });
+
+  BD.on('sync-pull', function () {
+    if (!BD.cloud || !BD.cloud.enabled) { BD.toast('当前版本不能联网同步'); return; }
+    BD.cloud.fetchRemote().then(function (payload) {
+      if (!payload) { BD.toast('线上还没有可读取的图鉴'); return; }
+      if (!window.confirm('用线上版本覆盖这台设备上的内容？当前未发布的修改会丢失。')) return;
+      BD.cloud.applyRemote(payload);
+      BD.modal.close();
+      BD.toast('已读取线上图鉴');
+    }).catch(function (err) {
+      BD.toast('读取失败：' + (err && err.message ? err.message : err));
+    });
+  });
+
+  BD.on('sync-clear', function () {
+    if (!window.confirm('清除这台设备上的 GitHub 发布配置和 token？')) return;
+    BD.cloud.clearConfig();
+    BD.modal.close();
+    BD.refresh();
+    BD.toast('已清除同步配置');
+  });
+
+  BD.on('sync-apply', function () {
+    if (!BD.cloud || !BD.cloud.remoteAvailable) return;
+    BD.cloud.applyRemote(BD.cloud.remoteAvailable);
+    BD.toast('已载入线上图鉴');
+  });
+
+  BD.on('sync-dismiss', function () {
+    if (BD.cloud) BD.cloud.dismiss();
+  });
+
+  /* ---------- 全局绑定 ---------- */
+  var bound = null;
+
+  function bindGlobal(root) {
+    var handlers = {};
+
+    handlers.click = function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var actionEl = target.closest('[data-act]');
+      if (!actionEl || !root.contains(actionEl)) return;
+      var act = actionEl.getAttribute('data-act');
+      var fn = BD.actions[act];
+      if (!fn) return;
+      if (actionEl.tagName === 'A' || act === 'page' || act === 'new-note' || act === 'new-essay' || act === 'new-specimen' || act === 'new-book' || act === 'new-good') {
+        event.preventDefault();
+      }
+      fn(actionEl, event);
+    };
+
+    var filterTimers = {};
+
+    handlers.input = function (event) {
+      var target = event.target;
+      if (!target || !target.getAttribute) return;
+      var role = target.getAttribute('data-role');
+      if (role === 'home-search') {
+        BD.homeSearch(target.value);
+        return;
+      }
+      if (role === 'specimen-filter' || role === 'study-filter' || role === 'shelf-filter') {
+        var value = target.value;
+        var key = role;
+        var position = target.selectionStart;
+        if (filterTimers[key]) clearTimeout(filterTimers[key]);
+        filterTimers[key] = setTimeout(function () {
+          if (role === 'specimen-filter' && BD.filterSpecimens) BD.filterSpecimens(value);
+          if (role === 'study-filter' && BD.filterStudy) BD.filterStudy(value);
+          if (role === 'shelf-filter' && BD.filterShelf) BD.filterShelf(value);
+          var next = root.querySelector('[data-role="' + role + '"]');
+          if (next) {
+            try {
+              next.focus();
+              if (typeof next.setSelectionRange === 'function') next.setSelectionRange(position, position);
+            } catch (err) {}
+          }
+        }, 220);
+      }
+    };
+
+    handlers.keydown = function (event) {
+      if (event.key === 'Escape' && BD.modal.isOpen()) {
+        BD.modal.close();
+        return;
+      }
+      var target = event.target;
+      if (!target || !target.getAttribute) return;
+      var role = target.getAttribute('role');
+      if ((event.key === 'Enter' || event.key === ' ') && role === 'button' && target.getAttribute('data-act')) {
+        event.preventDefault();
+        target.click();
+        return;
+      }
+      if (event.key === 'Enter' && target.getAttribute('data-role') === 'home-search') {
+        event.preventDefault();
+      }
+    };
+
+    handlers.resize = function () {
+      if (!root || !root.style) return;
+      var height = window.innerHeight || document.documentElement.clientHeight || 0;
+      if (height) root.style.setProperty('--bd-vh', height + 'px');
+    };
+
+    root.addEventListener('click', handlers.click);
+    root.addEventListener('input', handlers.input);
+    root.addEventListener('keydown', handlers.keydown);
+    window.addEventListener('resize', handlers.resize);
+    handlers.resize();
+
+    bound = { root: root, handlers: handlers, filterTimers: filterTimers };
+    return function () {
+      root.removeEventListener('click', handlers.click);
+      root.removeEventListener('input', handlers.input);
+      root.removeEventListener('keydown', handlers.keydown);
+      window.removeEventListener('resize', handlers.resize);
+      Object.keys(filterTimers).forEach(function (key) { clearTimeout(filterTimers[key]); });
+    };
+  }
+
+  /* ---------- 挂载 ---------- */
+  BD.mount = function (root, options) {
+    if (!root) throw new Error('beidou-shop: missing root');
+    var opts = options || {};
+    var disposed = false;
+    BD.configure(opts.config || {});
+    BD.root = root;
+    root.className = 'bd-root' + (opts.host ? ' bd-root--host' : '');
+    var ready = BD.state ? Promise.resolve() : BD.storage.boot().then(function () {
+      if (disposed) return;
+      BD.initState();
+    });
+    ready.then(function () {
+      return BD.photos.boot();
+    }).then(function () {
+      if (disposed) return;
+      try {
+        root.innerHTML = '';
+        BD.mountShell(root);
+        BD.refresh();
+        if (!BD.state.ui.coverSeen) {
+          var curtain = root.querySelector('[data-role="curtain"]');
+          if (curtain) curtain.removeAttribute('hidden');
+        }
+        var openCurtainButton = root.querySelector('[data-act="open-curtain"]');
+        if (openCurtainButton && typeof openCurtainButton.focus === 'function') {
+          try { openCurtainButton.focus(); } catch (err) {}
+        }
+        if (BD.storage.readFailed && BD.toast) {
+          BD.toast('读取本地缓存失败，已暂停自动保存，避免覆盖旧数据');
+        } else if (BD.storage.mode === 'memory' && BD.toast) {
+          BD.toast('当前环境无法持久保存，请用「导出全部数据」手动备份');
+        }
+        if (opts.onReady) opts.onReady();
+        if (BD.cloud && BD.cloud.enabled) {
+          BD.cloud.autoLoad();
+        }
+      } catch (err) {
+        if (window.console && window.console.error) window.console.error('[beidou-shop] mount failed', err);
+        root.innerHTML = '<div class="bd-fatal">' +
+          '<p class="bd-kicker">BEIDOU CURIO</p>' +
+          '<h2>屋子没有搭起来</h2>' +
+          '<p>页面初始化时出了点问题：' + U.esc(err && err.message ? err.message : String(err)) + '</p>' +
+          '<p>刷新页面通常可以恢复；如果一直出现，请先导出浏览器里的数据再重新载入插件。</p>' +
+          '</div>';
+      }
+    });
+
+    var disposeGlobal = bindGlobal(root);
+    BD.dispose = function () {
+      disposed = true;
+      if (disposeGlobal) disposeGlobal();
+      disposeGlobal = null;
+      root.innerHTML = '';
+      if (BD.root === root) BD.root = null;
+      BD.dispose = null;
+    };
+    return BD.dispose;
+  };
+
+  /* 让卡片可以被键盘操作 */
+  BD.on('noop', function () {});
+
+  /* ---------- 独立网页 / 小工具的自动挂载 ---------- */
+  function bootStandalone() {
+    if (!window.BEIDOU_AUTOMOUNT) return;
+    var root = document.getElementById('beidou-root');
+    if (!root) return;
+    BD.mount(root, { config: window.BEIDOU_CONFIG || {} });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootStandalone);
+  } else {
+    bootStandalone();
+  }
+})(window.Beidou = window.Beidou || {});

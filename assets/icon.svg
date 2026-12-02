@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="北斗杂货铺">
+  <defs>
+    <linearGradient id="bd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e3a46"/>
+      <stop offset="0.55" stop-color="#082430"/>
+      <stop offset="1" stop-color="#04121b"/>
+    </linearGradient>
+    <radialGradient id="bd-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f4e7c8" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#f4e7c8" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#f4e7c8" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="bd-moon-cut">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="382" cy="110" r="35" fill="#000"/>
+    </mask>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bd-bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="98" fill="none" stroke="#d8b46a" stroke-opacity="0.35" stroke-width="2"/>
+
+  <circle cx="398" cy="120" r="118" fill="url(#bd-glow)"/>
+  <circle cx="398" cy="120" r="36" fill="#f4e7c8" opacity="0.95" mask="url(#bd-moon-cut)"/>
+
+  <g fill="#f4e7c8" opacity="0.85">
+    <circle cx="86" cy="96" r="3.2"/>
+    <circle cx="126" cy="182" r="2.4"/>
+    <circle cx="318" cy="72" r="2.2"/>
+    <circle cx="472" cy="300" r="2.6"/>
+    <circle cx="58" cy="250" r="2"/>
+    <circle cx="246" cy="150" r="1.8"/>
+    <circle cx="452" cy="362" r="2.2"/>
+    <circle cx="306" cy="330" r="1.6"/>
+  </g>
+
+  <g stroke="#d8b46a" stroke-width="5" stroke-opacity="0.72" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M96 286 L128 372 L224 376 L254 292 Z"/>
+    <path d="M254 292 L336 270 L406 222 L462 178"/>
+  </g>
+
+  <g fill="#f6eccd">
+    <circle cx="96" cy="286" r="15"/>
+    <circle cx="128" cy="372" r="12"/>
+    <circle cx="224" cy="376" r="13"/>
+    <circle cx="254" cy="292" r="11"/>
+    <circle cx="336" cy="270" r="9"/>
+    <circle cx="406" cy="222" r="8.5"/>
+    <circle cx="462" cy="178" r="11"/>
+  </g>
+
+  <g fill="none" stroke="#9fd8cb" stroke-linecap="round">
+    <path d="M64 424 C 118 400 160 442 214 426 C 268 410 306 444 360 430 C 404 418 434 432 456 424" stroke-width="7" stroke-opacity="0.55"/>
+    <path d="M92 462 C 144 442 182 476 234 462 C 286 448 322 476 374 464 C 412 456 436 466 450 460" stroke-width="5" stroke-opacity="0.28"/>
+  </g>
+
+  <circle cx="112" cy="432" r="72" fill="#2a8d8f" opacity="0.1"/>
+</svg>
