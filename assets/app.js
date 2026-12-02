@@ -17,6 +17,9 @@
     search: true,
     download: true,
     openExternal: true,
+    storageMode: 'web',
+    visitorMode: false,
+    wikiTimeout: 8000,
     locale: 'zh'
   };
   BD.configure = function (next) {
@@ -894,12 +897,44 @@
 
   var U = BD.util;
 
+  function timeoutMs() {
+    var n = parseInt(BD.config.wikiTimeout, 10);
+    return n > 0 ? n : 8000;
+  }
+
+  /* 带超时的 fetch：维基百科在部分网络会被阻断，不能让界面一直转圈 */
+  function fetchWithTimeout(url, options, ms) {
+    var wait = ms || timeoutMs();
+    var opts = options || {};
+    if (window.AbortController) {
+      var controller = new window.AbortController();
+      var timer = setTimeout(function () {
+        controller.abort();
+      }, wait);
+      opts.signal = controller.signal;
+      return fetch(url, opts).then(function (res) {
+        clearTimeout(timer);
+        return res;
+      }, function (err) {
+        clearTimeout(timer);
+        throw err;
+      });
+    }
+    return Promise.race([
+      fetch(url, opts),
+      new Promise(function (resolve, reject) {
+        setTimeout(function () { reject(new Error('timeout')); }, wait);
+      })
+    ]);
+  }
+
   /* 从网络取图并压缩成 data URL */
   BD.http = {
+    fetch: fetchWithTimeout,
     getDataUrl: function (url) {
       var safe = U.safeUrl(url);
       if (!safe) return Promise.reject(new Error('bad-url'));
-      return fetch(safe, { mode: 'cors', credentials: 'omit' }).then(function (res) {
+      return fetchWithTimeout(safe, { mode: 'cors', credentials: 'omit' }, 12000).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.blob();
       }).then(function (blob) {
@@ -926,7 +961,7 @@
       '&generator=search&gsrsearch=' + encodeURIComponent(query) +
       '&gsrlimit=6&prop=extracts%7Cpageimages%7Cinfo&inprop=url' +
       '&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=480';
-    return fetch(url, { credentials: 'omit' }).then(function (res) {
+    return fetchWithTimeout(url, { credentials: 'omit' }).then(function (res) {
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).then(function (json) {
@@ -956,12 +991,11 @@
       var q = String(query || '').trim();
       if (!q) return Promise.reject(new Error('empty'));
       if (!BD.config.search) return Promise.reject(new Error('offline'));
-      return wikiRequest('zh', q).then(function (list) {
+      /* 中文优先；英文同时发出，避免中文无结果时再等一轮超时 */
+      var english = wikiRequest('en', q).catch(function () { return []; });
+      return wikiRequest('zh', q).catch(function () { return []; }).then(function (list) {
         if (list.length) return list;
-        return wikiRequest('en', q);
-      }).then(function (list) {
-        if (!list.length) return wikiRequest('en', q);
-        return list;
+        return english;
       });
     }
   };
@@ -1140,7 +1174,7 @@
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
-    return fetch('https://api.github.com/repos/' + config.repo + path, options).then(function (res) {
+    return BD.http.fetch('https://api.github.com/repos/' + config.repo + path, options, 20000).then(function (res) {
       return res.text().then(function (text) {
         var data = null;
         try {
@@ -1316,7 +1350,7 @@
       if (index >= urls.length) return Promise.resolve(null);
       var url = urls[index];
       var bust = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now();
-      return fetch(bust, { cache: 'no-store', credentials: 'omit' }).then(function (res) {
+      return BD.http.fetch(bust, { cache: 'no-store', credentials: 'omit' }, 12000).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       }).then(function (data) {
@@ -2284,7 +2318,7 @@
     return [
       '<section class="bd-wiki">',
       '  <div class="bd-wiki__head"><h3>' + BD.ICON.star + '联网检索资料</h3><span class="bd-wiki__src">维基百科</span></div>',
-      '  <p class="bd-hint">查一下物种或主题，读到合适的段落就一键填进档案里。</p>',
+      '  <p class="bd-hint">查一下物种或主题，读到合适的段落就一键填进档案里。维基百科在部分网络（如国内）无法直连，检索可能较慢或失败。</p>',
       '  <div class="bd-wiki__bar">',
       '    <input class="bd-input" data-role="wiki-q" placeholder="' + U.attr(placeholder || '输入物种名 / 学名 / 关键词') + '" autocomplete="off">',
       '    <button type="button" class="bd-btn bd-btn--small bd-btn--gold" data-act="wiki-search">检索</button>',
@@ -2343,8 +2377,10 @@
       }).catch(function (err) {
         if (err && err.message === 'offline') {
           renderError('离线版本不能联网检索。');
+        } else if (err && (err.name === 'AbortError' || err.message === 'timeout')) {
+          renderError('检索超时。维基百科在当前网络可能无法直连（国内网络常见），可以挂代理后再试，或直接手写资料。');
         } else {
-          renderError('检索失败：网络不可用或被拦截。可以先手写，之后再补。');
+          renderError('检索失败：网络不可用或被拦截。维基百科在国内网络通常无法直连，可挂代理或手写资料。');
         }
       });
     }
