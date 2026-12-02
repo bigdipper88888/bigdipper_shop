@@ -501,7 +501,7 @@
           note: '第一次在潮池里看到它，像一枚被海水磨亮的小灯。记录于退潮后的第二天。',
           tags: ['水母', '潮间带', '永生'],
           date: util.today(),
-          source: 'https://zh.wikipedia.org/wiki/灯塔水母',
+          source: 'https://baike.baidu.com/item/灯塔水母',
           photoId: '',
           createdAt: iso(6),
           updatedAt: iso(6)
@@ -517,7 +517,7 @@
           note: '只观察，不采集。夜里产卵上滩，蓝色血的书里写过很多次，真正见到时还是屏住了呼吸。',
           tags: ['活化石', '保护动物', '滩涂'],
           date: util.today(),
-          source: 'https://zh.wikipedia.org/wiki/鲎',
+          source: 'https://baike.baidu.com/item/鲎',
           photoId: '',
           createdAt: iso(12),
           updatedAt: iso(12)
@@ -533,7 +533,7 @@
           note: '壳的螺旋像一条被压进石头里的星河。等待补拍一张自己的照片。',
           tags: ['头足类', '浮力', '贝壳'],
           date: util.today(),
-          source: 'https://zh.wikipedia.org/wiki/鹦鹉螺',
+          source: 'https://baike.baidu.com/item/鹦鹉螺',
           photoId: '',
           createdAt: iso(2),
           updatedAt: iso(2)
@@ -889,7 +889,7 @@
 
 
 /* ===== 05-net.js ===== */
-/* 北斗杂货铺 · 联网增强：维基百科检索、图片取回、外链与下载
+/* 北斗杂货铺 · 联网增强：百度百科检索、图片取回、外链与下载
  * 这个文件只进入「网页版」与「GitHub Pages 版」；离线小工具版会换成 05-net-offline.js。
  */
 (function (BD) {
@@ -902,7 +902,7 @@
     return n > 0 ? n : 8000;
   }
 
-  /* 带超时的 fetch：维基百科在部分网络会被阻断，不能让界面一直转圈 */
+  /* 带超时的 fetch：网络被阻断时不能让界面一直转圈 */
   function fetchWithTimeout(url, options, ms) {
     var wait = ms || timeoutMs();
     var opts = options || {};
@@ -945,57 +945,90 @@
     }
   };
 
-  var latinPattern = /\(([A-Z][a-z]{2,} [a-z]{2,}(?: [a-z]{2,})?)\)/;
+  /* 百度百科：国内可直连；接口用 JSONP，绕开浏览器 CORS。 */
+  var jsonpSeed = 0;
+  var textNode = null;
 
-  function guessLatin(text) {
-    var s = String(text || '');
-    var m = latinPattern.exec(s);
-    if (m) return m[1];
-    var m2 = /\b([A-Z][a-z]{2,} [a-z]{2,})\b/.exec(s);
-    return m2 ? m2[1] : '';
+  function textOf(value) {
+    if (value === null || value === undefined) return '';
+    if (!textNode) textNode = document.createElement('div');
+    textNode.innerHTML = String(value);
+    return (textNode.textContent || textNode.innerText || '').replace(/\s+/g, ' ').trim();
   }
 
-  function wikiRequest(lang, query) {
-    var url = 'https://' + lang + '.wikipedia.org/w/api.php' +
-      '?action=query&format=json&origin=*' +
-      '&generator=search&gsrsearch=' + encodeURIComponent(query) +
-      '&gsrlimit=6&prop=extracts%7Cpageimages%7Cinfo&inprop=url' +
-      '&exintro=1&explaintext=1&piprop=thumbnail&pithumbsize=480';
-    return fetchWithTimeout(url, { credentials: 'omit' }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    }).then(function (json) {
-      var pages = json && json.query && json.query.pages;
-      if (!pages) return [];
-      var list = [];
-      Object.keys(pages).forEach(function (key) {
-        var page = pages[key];
-        if (!page || page.missing !== undefined) return;
-        list.push({
-          index: typeof page.index === 'number' ? page.index : 999,
-          title: page.title || '',
-          extract: String(page.extract || '').replace(/\s+/g, ' ').trim(),
-          thumb: page.thumbnail && page.thumbnail.source ? page.thumbnail.source : '',
-          url: page.fullurl || ('https://' + lang + '.wikipedia.org/wiki/' + encodeURIComponent(page.title || '')),
-          lang: lang,
-          latin: guessLatin(page.extract || '')
-        });
-      });
-      list.sort(function (a, b) { return a.index - b.index; });
-      return list;
+  function httpsUrl(value) {
+    var url = String(value || '').trim();
+    if (!url) return '';
+    if (url.indexOf('//') === 0) return 'https:' + url;
+    if (/^http:\/\//i.test(url)) return 'https://' + url.slice(7);
+    return url;
+  }
+
+  function jsonp(url, timeout) {
+    return new Promise(function (resolve, reject) {
+      jsonpSeed += 1;
+      var name = '__beidou_baidu_' + jsonpSeed + '_' + Date.now();
+      var script = document.createElement('script');
+      var timer = setTimeout(function () {
+        cleanup();
+        reject(new Error('baidu-timeout'));
+      }, timeout || 8000);
+
+      function cleanup() {
+        clearTimeout(timer);
+        try {
+          delete window[name];
+        } catch (err) {
+          window[name] = undefined;
+        }
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+
+      window[name] = function (data) {
+        cleanup();
+        resolve(data);
+      };
+      script.onerror = function () {
+        cleanup();
+        reject(new Error('baidu-script-error'));
+      };
+      script.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'callback=' + name;
+      (document.head || document.body).appendChild(script);
     });
   }
 
-  BD.wiki = {
+  BD.baidu = {
     search: function (query) {
       var q = String(query || '').trim();
       if (!q) return Promise.reject(new Error('empty'));
       if (!BD.config.search) return Promise.reject(new Error('offline'));
-      /* 中文优先；英文同时发出，避免中文无结果时再等一轮超时 */
-      var english = wikiRequest('en', q).catch(function () { return []; });
-      return wikiRequest('zh', q).catch(function () { return []; }).then(function (list) {
-        if (list.length) return list;
-        return english;
+      var api = 'https://baike.baidu.com/api/openapi/BaikeLemmaCardApi' +
+        '?scope=103&format=json&appid=379020&bk_length=600&bk_key=' + encodeURIComponent(q);
+      return jsonp(api, BD.config.wikiTimeout || 8000).then(function (data) {
+        if (!data || (data.errno && data.errno !== 0) || !data.title) return [];
+        var fields = {};
+        (data.card || []).forEach(function (card) {
+          if (!card || !card.name) return;
+          var values = card.value;
+          if (Object.prototype.toString.call(values) !== '[object Array]') {
+            values = values ? [values] : [];
+          }
+          var text = values.map(function (value) { return textOf(value); }).filter(Boolean).join('；');
+          if (text) fields[card.name] = text;
+        });
+        var group = [fields['界'], fields['门']].filter(Boolean).join(' · ');
+        if (!group) group = [fields['门'], fields['纲']].filter(Boolean).join(' · ');
+        return [{
+          title: textOf(data.title),
+          extract: textOf(data.abstract) || textOf(data.desc),
+          thumb: httpsUrl(data.image || ''),
+          url: httpsUrl(data.url || ''),
+          latin: fields['拉丁学名'] || fields['学名'] || '',
+          group: group,
+          family: fields['科'] || '',
+          habitat: fields['分布区域'] || fields['栖息环境'] || fields['分布'] || '',
+          source: '百度百科'
+        }];
       });
     }
   };
@@ -2358,8 +2391,8 @@
     }
     return [
       '<section class="bd-wiki">',
-      '  <div class="bd-wiki__head"><h3>' + BD.ICON.star + '联网检索资料</h3><span class="bd-wiki__src">维基百科</span></div>',
-      '  <p class="bd-hint">查一下物种或主题，读到合适的段落就一键填进档案里。维基百科在部分网络（如国内）无法直连，检索可能较慢或失败。</p>',
+      '  <div class="bd-wiki__head"><h3>' + BD.ICON.star + '联网检索资料</h3><span class="bd-wiki__src">百度百科</span></div>',
+      '  <p class="bd-hint">查一下物种或主题，读到合适的段落就一键填进档案里。百度百科在国内可直连；资料仅供参考，写入前请核对。</p>',
       '  <div class="bd-wiki__bar">',
       '    <input class="bd-input" data-role="wiki-q" placeholder="' + U.attr(placeholder || '输入物种名 / 学名 / 关键词') + '" autocomplete="off">',
       '    <button type="button" class="bd-btn bd-btn--small bd-btn--gold" data-act="wiki-search">检索</button>',
@@ -2390,7 +2423,8 @@
 
     function renderList(list) {
       if (!list.length) {
-        renderError('没有找到相关条目，换一个更通用的名字试试。');
+        results.innerHTML = '<p class="bd-wiki__error">百度百科没有收录这个词条。可以换一个更通用的名字，或到百度网页里搜。</p>' +
+          '<button type="button" class="bd-mini bd-mini--strong" data-act="wiki-web">去百度搜索</button>';
         return;
       }
       kit._wikiResults = list;
@@ -2412,16 +2446,18 @@
     function run() {
       var query = input.value.trim();
       if (!query) { input.focus(); return; }
+      kit._lastQuery = query;
       renderLoading();
-      BD.wiki.search(query).then(function (list) {
+      var engine = BD.baidu || BD.wiki;
+      engine.search(query).then(function (list) {
         renderList(list);
       }).catch(function (err) {
         if (err && err.message === 'offline') {
           renderError('离线版本不能联网检索。');
-        } else if (err && (err.name === 'AbortError' || err.message === 'timeout')) {
-          renderError('检索超时。维基百科在当前网络可能无法直连（国内网络常见），可以挂代理后再试，或直接手写资料。');
+        } else if (err && (err.message === 'baidu-timeout' || err.name === 'AbortError' || err.message === 'timeout')) {
+          renderError('百度百科请求超时。可以换网络再试，或直接手写资料。');
         } else {
-          renderError('检索失败：网络不可用或被拦截。维基百科在国内网络通常无法直连，可挂代理或手写资料。');
+          renderError('检索失败：网络或浏览器拦截了百度百科。可以先手写，之后再补。');
         }
       });
     }
@@ -2436,6 +2472,10 @@
       var target = event.target.closest('[data-act]');
       if (!target) return;
       var act = target.getAttribute('data-act');
+      if (act === 'wiki-web') {
+        BD.openExternal('https://www.baidu.com/s?wd=' + encodeURIComponent(kit._lastQuery || ''));
+        return;
+      }
       var item = kit._wikiResults[parseInt(target.getAttribute('data-index'), 10)];
       if (!item) return;
       if (act === 'wiki-use') {
@@ -2670,13 +2710,19 @@
       fill: function (result) {
         var nameField = root.querySelector('[data-field="name"]');
         var latinField = root.querySelector('[data-field="latin"]');
+        var groupField = root.querySelector('[data-field="group"]');
+        var familyField = root.querySelector('[data-field="family"]');
+        var habitatField = root.querySelector('[data-field="habitat"]');
         var features = root.querySelector('[data-field="features"]');
         var source = root.querySelector('[data-field="source"]');
         if (nameField) nameField.value = result.title.replace(/\s*\(.*?\)\s*$/, '');
         if (latinField && !latinField.value.trim() && result.latin) latinField.value = result.latin;
+        if (groupField && !groupField.value.trim() && result.group) groupField.value = result.group;
+        if (familyField && !familyField.value.trim() && result.family) familyField.value = result.family;
+        if (habitatField && !habitatField.value.trim() && result.habitat) habitatField.value = result.habitat;
         if (features) features.value = (features.value ? features.value + '\n' : '') + result.extract;
         if (source && !source.value.trim()) source.value = result.url;
-        BD.toast('资料已填入，记得核对');
+        BD.toast('百度百科资料已填入，记得核对');
       },
       image: function (result) {
         if (!result.thumb) return;
@@ -3789,7 +3835,7 @@
         '    <h3>关于</h3>',
         '    <p class="bd-about-text">北斗杂货铺 v' + BD.version + '。一间收着标本、书页、手作和一点夜色的铺子。' +
         (meta.publishedAt ? '当前展示的是 ' + U.esc(String(meta.publishedAt).slice(0, 16).replace('T', ' ')) + ' 发布的线上版本。' : '') +
-        '资料检索使用维基百科公开接口；检索到的文字与图片请留意原始授权，正式收录前建议核对。' +
+        '资料检索使用百度百科公开接口；检索到的文字与图片请留意原始授权，正式收录前建议核对并改写。' +
         (isOffline ? '当前为离线小工具版本：不能联网检索，也不能下载文件，请用「粘贴备份」方式迁移数据。' : '') +
         '</p>',
         '  </section>',
