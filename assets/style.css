@@ -29,6 +29,7 @@
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
 }
 
 .bd-root *,
@@ -126,6 +127,7 @@
   align-items: center;
   flex: none;
   padding: 14px 26px;
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
   border-bottom: 1px solid var(--bd-line);
   background: rgba(6, 19, 29, 0.72);
 }
@@ -242,6 +244,7 @@
   align-items: center;
   justify-content: center;
   padding: 40px 0 28px;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
   font-size: 10px;
   letter-spacing: 0.3em;
   color: rgba(159, 216, 203, 0.42);
@@ -913,7 +916,7 @@
 .bd-empty p { margin: 0 0 16px; font-size: 12px; color: rgba(244, 234, 210, 0.45); }
 
 /* ---------- 弹窗 ---------- */
-.bd-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.bd-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px; padding-top: calc(24px + env(safe-area-inset-top, 0px)); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 .bd-modal__backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(2, 9, 14, 0.74); }
 
 .bd-modal__panel {
@@ -1281,6 +1284,8 @@
   transform: translate(-50%, -50%);
   text-align: center;
   padding: 20px;
+  padding-top: calc(20px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transition: opacity 0.7s ease, -webkit-transform 0.9s ease;
   transition: opacity 0.7s ease, transform 0.9s ease;
 }
@@ -1343,6 +1348,7 @@
   position: fixed;
   left: 50%;
   bottom: 38px;
+  bottom: calc(38px + env(safe-area-inset-bottom, 0px));
   z-index: 80;
   max-width: 82%;
   padding: 9px 18px;
@@ -1432,7 +1438,7 @@
 }
 
 @media (max-width: 820px) {
-  .bd-top { flex-wrap: wrap; padding: 10px 14px; }
+  .bd-top { flex-wrap: wrap; padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
   .bd-brand { flex: 1; }
   .bd-brand__text b { font-size: 16px; letter-spacing: 0.14em; }
   .bd-nav {
@@ -1446,6 +1452,11 @@
   }
   .bd-nav__item { white-space: nowrap; flex: none; }
   .bd-top__tools { margin-left: 8px; }
+  .bd-iconbtn { width: 40px; height: 40px; }
+  .bd-searchbox input,
+  .bd-search-inline .bd-input,
+  .bd-input,
+  .bd-textarea { font-size: 16px; }
   .bd-scroll { padding: 0 14px; }
   .bd-page { padding-top: 26px; }
   .bd-hero { padding: 16px 12px 30px; }
@@ -1493,7 +1504,7 @@
   .bd-good__numbers b { font-size: 12.5px; }
   .bd-ledger { padding: 14px; grid-gap: 10px; }
   .bd-ledger__cell b { font-size: 18px; }
-  .bd-modal { padding: 12px; }
+  .bd-modal { padding: 12px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   .bd-modal__panel { max-height: 92vh; }
   .bd-modal__head { padding: 16px 16px 12px; }
   .bd-modal__title { font-size: 20px; }
@@ -1518,7 +1529,7 @@
   .bd-brand__text b { font-size: 15px; }
   .bd-nav__item { font-size: 12px; padding: 6px 10px; }
   .bd-nav__icon { display: none; }
-  .bd-iconbtn { width: 32px; height: 32px; }
+  .bd-iconbtn { width: 38px; height: 38px; }
   .bd-hero__title { font-size: 30px; }
   .bd-hero__stats li { padding: 6px 12px; }
   .bd-hero__stats b { font-size: 20px; }
@@ -1534,7 +1545,17 @@
   .bd-curtain__title { font-size: 30px; letter-spacing: 0.22em; }
   .bd-curtain__kicker { font-size: 7.5px; letter-spacing: 0.22em; }
   .bd-curtain__lead { font-size: 13px; }
-  .bd-toast { bottom: 24px; }
+  .bd-toast { bottom: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* iPhone 15 Pro Max / 430pt 宽机型：略放大标题，保持两列卡片 */
+@media (min-width: 400px) and (max-width: 480px) {
+  .bd-hero { padding-bottom: 34px; }
+  .bd-hero__title { font-size: 34px; }
+  .bd-hero__lead { font-size: 16px; }
+  .bd-page-title { font-size: 30px; }
+  .bd-curtain__title { font-size: 34px; }
+  .bd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 14px; }
 }
 
 @media (max-width: 820px) {
