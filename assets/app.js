@@ -1147,6 +1147,45 @@
     return !!(this.config && this.config.token);
   };
 
+  cloud.test = function () {
+    var config;
+    try {
+      config = this.normalized();
+    } catch (err) {
+      return Promise.reject(err);
+    }
+    if (!config.token) return Promise.reject(new Error('还没有 token'));
+    return gh(config, 'GET', '').then(function (repo) {
+      if (repo && repo.permissions && repo.permissions.push === false) {
+        var permError = new Error('token 可以读取仓库，但没有写入权限：请给 Contents: Read and write');
+        permError.status = 403;
+        throw permError;
+      }
+      return gh(config, 'GET', '/git/ref/heads/' + config.branch.split('/').map(encodeURIComponent).join('/')).then(function (ref) {
+        return {
+          repo: repo.full_name || config.repo,
+          branch: config.branch,
+          commit: ref && ref.object ? ref.object.sha : '',
+          private: !!repo.private
+        };
+      }).catch(function (err) {
+        if (err.status === 404) {
+          var branchError = new Error('仓库可以访问，但分支「' + config.branch + '」不存在；请在仓库首页确认默认分支名');
+          branchError.status = 404;
+          throw branchError;
+        }
+        throw err;
+      });
+    }).catch(function (err) {
+      if (err.status === 404) {
+        var repoError = new Error('token 看不到仓库 ' + config.repo + '：检查仓库名是否正确、token 是否勾选了这个仓库、token 的 Contents 权限');
+        repoError.status = 404;
+        throw repoError;
+      }
+      throw err;
+    });
+  };
+
   cloud.normalized = function () {
     var cfg = this.config || {};
     var repo = String(cfg.repo || '').trim();
@@ -1187,7 +1226,9 @@
           if (res.status === 401) message = 'token 无效或已过期';
           if (res.status === 403) message = '没有权限（token 需要 Contents: Read and write）';
           if (res.status === 404) message = '仓库或分支不存在，或 token 没有访问权限';
-          throw new Error('GitHub ' + res.status + ' · ' + message);
+          var error = new Error('GitHub ' + res.status + ' · ' + message);
+          error.status = res.status;
+          throw error;
         }
         return data;
       });
@@ -3686,6 +3727,7 @@
       '    </div>',
       '    <div class="bd-settings__row">',
       '      <button class="bd-btn bd-btn--ghost" data-act="sync-save">保存配置</button>',
+      '      <button class="bd-btn bd-btn--ghost" data-act="sync-test">' + BD.ICON.check + '测试连接</button>',
       '      <button class="bd-btn bd-btn--gold" data-act="sync-publish">' + BD.ICON.upload + '发布到线上</button>',
       '      <button class="bd-btn bd-btn--ghost" data-act="sync-pull">' + BD.ICON.download + '从线上读取</button>',
       '      <button class="bd-btn bd-btn--danger-ghost" data-act="sync-clear">清除 token</button>',
@@ -3776,6 +3818,38 @@
     var hint = root.querySelector('[data-role="readonly-hint"]');
     if (hint && BD.cloud.isPublisher()) hint.textContent = '已保存 token，站长模式已解锁，可以编辑和发布。';
     BD.toast('同步配置已保存');
+  });
+
+  BD.on('sync-test', function (el) {
+    var root = BD.modalRoot();
+    if (!root) return;
+    if (!BD.cloud || !BD.cloud.enabled) { BD.toast('当前版本不能联网'); return; }
+    var form = readSyncForm(root);
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(form.repo)) {
+      BD.toast('仓库格式应为 owner/repo');
+      return;
+    }
+    if (!form.token) { BD.toast('先填写 Fine-grained token'); return; }
+    BD.cloud.saveConfig(form);
+    var status = root.querySelector('[data-role="sync-status"]');
+    var original = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = '测试中…';
+    if (status) status.textContent = '正在连接 GitHub…';
+    BD.cloud.test().then(function (info) {
+      el.disabled = false;
+      el.innerHTML = original;
+      var text = '连接成功：' + info.repo + ' · 分支 ' + info.branch + ' · ' +
+        (info.private ? '私有仓库' : '公开仓库');
+      if (status) status.textContent = text;
+      BD.toast('连接成功，可以发布');
+    }).catch(function (err) {
+      el.disabled = false;
+      el.innerHTML = original;
+      var message = err && err.message ? err.message : String(err);
+      if (status) status.textContent = '连接失败：' + message;
+      BD.toast('连接失败：' + message);
+    });
   });
 
   BD.on('sync-publish', function (el) {
