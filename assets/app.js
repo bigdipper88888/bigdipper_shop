@@ -1934,6 +1934,7 @@
     function book(label, count, cat, tone, extra) {
       var active = (options.active || '') === cat;
       return '<button class="bd-catbook bd-catbook--' + tone + (active ? ' is-on' : '') + (extra ? ' ' + extra : '') +
+        (label.length > 4 ? ' bd-catbook--long' : '') +
         '" data-act="' + U.attr(options.action) + '" data-cat="' + U.attr(cat) + '" title="' + U.attr(label) + '"' +
         ' aria-pressed="' + (active ? 'true' : 'false') + '">' +
         '<span class="bd-catbook__spine"></span>' +
