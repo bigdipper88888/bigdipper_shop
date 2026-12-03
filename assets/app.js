@@ -324,6 +324,11 @@
             if (item && item.photoId && ids.indexOf(item.photoId) < 0) ids.push(item.photoId);
           });
         });
+        (st.books || []).forEach(function (book) {
+          (book.attachments || []).forEach(function (att) {
+            if (att && att.refId && ids.indexOf(att.refId) < 0) ids.push(att.refId);
+          });
+        });
       }
       self.ready = Promise.all(ids.map(function (id) {
         return api.getStorage({ key: PHOTO_KEY_PREFIX + id }).then(function (res) {
@@ -494,6 +499,7 @@
           id: util.uid('sp'),
           name: '灯塔水母',
           latin: 'Turritopsis dohrnii',
+          category: '海洋生物',
           group: '刺胞动物门 · 水螅纲',
           family: '棒螅水母科',
           habitat: '温带至热带的近岸海域，附着于礁石与船底',
@@ -510,6 +516,7 @@
           id: util.uid('sp'),
           name: '中国鲎',
           latin: 'Tachypleus tridentatus',
+          category: '节肢动物',
           group: '节肢动物门 · 肢口纲',
           family: '鲎科',
           habitat: '东海、南海的沙质滩涂，幼体在潮间带育幼',
@@ -526,6 +533,7 @@
           id: util.uid('sp'),
           name: '鹦鹉螺',
           latin: 'Nautilus pompilius',
+          category: '软体动物',
           group: '软体动物门 · 头足纲',
           family: '鹦鹉螺科',
           habitat: '印度洋—太平洋热带海域，白天栖息于 200–700 米深水',
@@ -931,6 +939,7 @@
   /* 从网络取图并压缩成 data URL */
   BD.http = {
     fetch: fetchWithTimeout,
+    get: fetchWithTimeout,
     getDataUrl: function (url) {
       var safe = U.safeUrl(url);
       if (!safe) return Promise.reject(new Error('bad-url'));
@@ -1057,6 +1066,36 @@
     setTimeout(function () { window.URL.revokeObjectURL(url); }, 4000);
     return true;
   };
+
+  /* 打开书房附件：线上文件直接跳转，本地文件转成 Blob 下载 */
+  BD.openAttachment = function (att) {
+    if (!att) return;
+    var src = att.url || (att.refId && BD.photos.data[att.refId]) || '';
+    if (!src) { BD.toast('文件已不在本机，刷新后再试'); return; }
+    if (/^https?:\/\//i.test(src)) {
+      BD.openExternal(src);
+      return;
+    }
+    try {
+      var match = /^data:([^;,]+)?;base64,([\s\S]+)$/.exec(src);
+      if (!match) { BD.toast('文件格式不支持'); return; }
+      var binary = window.atob(match[2]);
+      var bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+      var blob = new Blob([bytes], { type: match[1] || 'application/octet-stream' });
+      var url = window.URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = att.name || 'file';
+      a.rel = 'noopener';
+      (BD.root || document.body).appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+      setTimeout(function () { window.URL.revokeObjectURL(url); }, 6000);
+    } catch (err) {
+      BD.toast('文件打开失败');
+    }
+  };
 })(window.Beidou = window.Beidou || {});
 
 
@@ -1140,6 +1179,35 @@
     return { base64: m[2].replace(/\s+/g, ''), ext: ext };
   }
 
+  function parseAnyData(dataUrl) {
+    var m = /^data:([^;,]+)?;base64,([\s\S]+)$/.exec(String(dataUrl || ''));
+    if (!m) return null;
+    return { mime: m[1] || 'application/octet-stream', base64: m[2].replace(/\s+/g, '') };
+  }
+
+  function attachmentExt(att, mime) {
+    if (att && att.kind === 'image') {
+      if (mime === 'image/png') return 'png';
+      if (mime === 'image/webp') return 'webp';
+      if (mime === 'image/gif') return 'gif';
+      return 'jpg';
+    }
+    var name = String((att && att.name) || '');
+    var match = /\.([a-zA-Z0-9]{1,8})$/.exec(name);
+    if (match) return match[1].toLowerCase();
+    var map = {
+      'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+      'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md',
+      'application/zip': 'zip', 'application/msword': 'doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+      'application/vnd.ms-powerpoint': 'ppt',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+      'application/vnd.ms-excel': 'xls',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx'
+    };
+    return map[String(mime || '').toLowerCase()] || 'bin';
+  }
+
   var cloud = {
     enabled: true,
     config: readConfig(),
@@ -1158,7 +1226,8 @@
       token: String(cfg.token || '').trim(),
       siteBase: String(cfg.siteBase || '').trim(),
       dataPath: trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json',
-      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos'
+      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos',
+      filesDir: trimSlashes(cfg.filesDir || 'data/files') || 'data/files'
     };
     this.config = next;
     if (!writeConfig(next)) {
@@ -1233,7 +1302,8 @@
       siteBase: siteBase,
       photoBase: photoBase,
       dataPath: trimSlashes(cfg.dataPath || 'data/site.json') || 'data/site.json',
-      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos'
+      photosDir: trimSlashes(cfg.photosDir || 'data/photos') || 'data/photos',
+      filesDir: trimSlashes(cfg.filesDir || 'data/files') || 'data/files'
     };
   };
 
@@ -1248,7 +1318,7 @@
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
-    return BD.http.fetch('https://api.github.com/repos/' + config.repo + path, options, 20000).then(function (res) {
+    return BD.http.get('https://api.github.com/repos/' + config.repo + path, options, 20000).then(function (res) {
       return res.text().then(function (text) {
         var data = null;
         try {
@@ -1289,8 +1359,11 @@
 
     var state = BD.getState();
     var knownPhotos = (state.meta && state.meta.publishedPhotos) || {};
+    var knownFiles = (state.meta && state.meta.publishedFiles) || {};
     var newPhotos = {};
+    var newFiles = {};
     var photoIds = [];
+    var attachmentList = [];
     ['specimens', 'books', 'goods'].forEach(function (key) {
       (state[key] || []).forEach(function (item) {
         if (item && item.photoId && BD.photos.data[item.photoId] && photoIds.indexOf(item.photoId) < 0) {
@@ -1298,10 +1371,18 @@
         }
       });
     });
+    (state.books || []).forEach(function (book) {
+      (book.attachments || []).forEach(function (att) {
+        if (att && att.id && att.refId && BD.photos.data[att.refId] && !att.url && attachmentList.indexOf(att) < 0) {
+          attachmentList.push(att);
+        }
+      });
+    });
 
     var parentSha = '';
     var baseTree = '';
     var photoUrls = {};
+    var attachmentUrls = {};
     var treeEntries = [];
 
     report('读取仓库 ' + config.repo + '…');
@@ -1332,6 +1413,24 @@
             });
           });
         });
+        attachmentList.forEach(function (att, index) {
+          chain = chain.then(function () {
+            if (knownFiles[att.id]) {
+              attachmentUrls[att.id] = config.photoBase + knownFiles[att.id];
+              return null;
+            }
+            var parsed = parseAnyData(BD.photos.data[att.refId]);
+            if (!parsed) return null;
+            report('上传附件 ' + (index + 1) + ' / ' + attachmentList.length + '…');
+            return gh(config, 'POST', '/git/blobs', { content: parsed.base64, encoding: 'base64' }).then(function (blob) {
+              var ext = attachmentExt(att, parsed.mime);
+              var path = config.filesDir + '/' + att.id + '.' + ext;
+              treeEntries.push({ path: path, mode: '100644', type: 'blob', sha: blob.sha });
+              attachmentUrls[att.id] = config.photoBase + path;
+              newFiles[att.id] = path;
+            });
+          });
+        });
         return chain;
       })
       .then(function () {
@@ -1344,6 +1443,7 @@
           source: 'github'
         });
         delete published.meta.publishedPhotos;
+        delete published.meta.publishedFiles;
         delete published.meta.changedAt;
         ['specimens', 'books', 'goods'].forEach(function (key) {
           published[key] = (published[key] || []).map(function (item) {
@@ -1353,10 +1453,22 @@
             return copy;
           });
         });
+        published.books = (published.books || []).map(function (book) {
+          var copy = Object.assign({}, book);
+          copy.attachments = (book.attachments || []).map(function (att) {
+            var next = Object.assign({}, att);
+            if (attachmentUrls[next.id]) next.url = attachmentUrls[next.id];
+            delete next.refId;
+            return next;
+          });
+          return copy;
+        });
         var payload = {
           app: SITE_APP,
           version: 1,
           publishedAt: publishedAt,
+          repo: config.repo,
+          guestbook: { label: 'guestbook' },
           state: published
         };
         var json = JSON.stringify(payload);
@@ -1383,6 +1495,7 @@
             localMeta.source = 'github';
             localMeta.changedAt = '';
             localMeta.publishedPhotos = Object.assign({}, knownPhotos, newPhotos);
+            localMeta.publishedFiles = Object.assign({}, knownFiles, newFiles);
             BD.getState().meta = localMeta;
             BD.localChanged = false;
             BD.saveState();
@@ -1393,6 +1506,8 @@
               commit: commit.sha,
               photos: photoIds.length,
               uploaded: Object.keys(newPhotos).length,
+              files: attachmentList.length,
+              uploadedFiles: Object.keys(newFiles).length,
               siteBase: config.siteBase,
               dataPath: config.dataPath
             };
@@ -1426,7 +1541,7 @@
       if (index >= urls.length) return Promise.resolve(null);
       var url = urls[index];
       var bust = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now();
-      return BD.http.fetch(bust, { cache: 'no-store', credentials: 'omit' }, 12000).then(function (res) {
+      return BD.http.get(bust, { cache: 'no-store', credentials: 'omit' }, 12000).then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       }).then(function (data) {
@@ -1451,10 +1566,18 @@
     if (current && current.meta && current.meta.publishedPhotos) {
       next.meta.publishedPhotos = current.meta.publishedPhotos;
     }
+    if (current && current.meta && current.meta.publishedFiles) {
+      next.meta.publishedFiles = current.meta.publishedFiles;
+    }
     next.ui = Object.assign({}, next.ui || {}, {
       lastPage: 'home',
       coverSeen: current && current.ui ? !!current.ui.coverSeen : false
     });
+    if (payload.repo) BD.guestbookRepo = payload.repo;
+    if (BD.guestbook) {
+      BD.guestbook.repo = BD.guestbookRepo;
+      BD.guestbook.loadedAt = 0;
+    }
     BD.replaceState(next);
     this.remoteAvailable = null;
     try {
@@ -1792,6 +1915,42 @@
     }).join('');
   };
 
+  /* 各个板块的分类，做成书架上的书 */
+  BD.categoryShelf = function (opts) {
+    var options = opts || {};
+    var items = options.items || [];
+    if (!items.length) return '';
+    var getCategory = options.getCategory || function (item) { return item.category; };
+    var counts = {};
+    var order = [];
+    items.forEach(function (item) {
+      var cat = String(getCategory(item) || '').trim() || '未分类';
+      if (!counts[cat]) {
+        counts[cat] = 0;
+        order.push(cat);
+      }
+      counts[cat] += 1;
+    });
+    function book(label, count, cat, tone, extra) {
+      var active = (options.active || '') === cat;
+      return '<button class="bd-catbook bd-catbook--' + tone + (active ? ' is-on' : '') + (extra ? ' ' + extra : '') +
+        '" data-act="' + U.attr(options.action) + '" data-cat="' + U.attr(cat) + '" title="' + U.attr(label) + '"' +
+        ' aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        '<span class="bd-catbook__spine"></span>' +
+        '<span class="bd-catbook__title">' + U.esc(label) + '</span>' +
+        '<span class="bd-catbook__count">' + count + '</span>' +
+        '</button>';
+    }
+    var books = [book('全部', items.length, '', 'all', 'bd-catbook--all')];
+    order.forEach(function (cat, index) {
+      books.push(book(cat, counts[cat], cat, 'tone' + (index % 4)));
+    });
+    return '<div class="bd-cat-shelf" aria-label="' + U.attr(options.label || '分类书架') + '">' +
+      '<div class="bd-cat-books">' + books.join('') + '</div>' +
+      '<div class="bd-cat-board" aria-hidden="true"></div>' +
+      '</div>';
+  };
+
   BD.emptyHtml = function (title, text, actionLabel, action) {
     return '<div class="bd-empty">' +
       '<div class="bd-empty__art">' + BD.ICON.wave + '</div>' +
@@ -1998,8 +2157,11 @@
       '      <div class="bd-essays">' + (essaysHtml || '<p class="bd-placeholder-text">这里的纸还是空的，写一段关于收集、潮汐或某个下午的话。</p>') + '</div>',
       '    </section>',
       '  </div>',
+      (BD.guestbook ? BD.guestbook.panelHtml() : ''),
       '</div>'
     ].join('\n');
+
+    if (BD.guestbook) BD.guestbook.autoRefresh();
   };
 
   /* ---------- 搜索 ---------- */
@@ -2032,7 +2194,7 @@
     }
 
     st.specimens.forEach(function (item) {
-      if (!hit(item.name, item.latin, item.group, item.family, item.habitat, item.features, item.note, item.tags)) return;
+      if (!hit(item.name, item.latin, item.category, item.group, item.family, item.habitat, item.features, item.note, item.tags)) return;
       results.push({
         kind: 'specimen', id: item.id, label: '标本',
         title: item.name || '未命名标本',
@@ -2198,7 +2360,9 @@
         title: essay.title || '无题',
         kicker: U.dateLabel(essay.createdAt) + ' · ESSAY',
         body: '<article class="bd-essay-full">' + (U.richText(essay.text) || '<p class="bd-placeholder-text">（空白的一页）</p>') + '</article>',
-        footer: (canEdit ? '<button class="bd-btn bd-btn--ghost" data-act="edit-essay" data-id="' + U.attr(essay.id) + '">编辑</button>' : '') +
+        footer: (canEdit ? '<button class="bd-btn bd-btn--danger-ghost" data-act="delete-essay" data-id="' + U.attr(essay.id) + '">' + BD.ICON.trash + '删除</button>' +
+          '<span class="bd-spacer"></span>' : '') +
+          (canEdit ? '<button class="bd-btn bd-btn--ghost" data-act="edit-essay" data-id="' + U.attr(essay.id) + '">编辑</button>' : '') +
           '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
       });
       return;
@@ -2229,6 +2393,19 @@
     var id = el.getAttribute('data-id');
     var essay = BD.getState().essays.filter(function (x) { return x.id === id; })[0];
     if (essay) openEssayModal(essay, false);
+  });
+  BD.on('delete-essay', function (el) {
+    var id = el.getAttribute('data-id');
+    var st = BD.getState();
+    var essay = st.essays.filter(function (x) { return x.id === id; })[0];
+    if (!essay) return;
+    if (!window.confirm('删除随笔「' + (essay.title || '无题') + '」？删除后不能恢复。')) return;
+    st.essays = st.essays.filter(function (x) { return x.id !== id; });
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderHome();
+    BD.toast('随笔已删除');
   });
   BD.on('save-essay', function (el) {
     var root = BD.modalRoot();
@@ -2530,7 +2707,7 @@
 
   var U = BD.util;
   var kit = BD.kit;
-  var filterState = { q: '', tag: '' };
+  var filterState = { q: '', tag: '', category: '' };
 
   function allTags(list) {
     var seen = {};
@@ -2546,10 +2723,11 @@
     return out;
   }
 
-  function matches(item, q, tag) {
+  function matches(item, q, tag, category) {
     if (tag && (item.tags || []).indexOf(tag) < 0) return false;
+    if (category && (String(item.category || '').trim() || '未分类') !== category) return false;
     if (!q) return true;
-    var haystack = [item.name, item.latin, item.group, item.family, item.habitat, item.features, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
+    var haystack = [item.name, item.latin, item.category, item.group, item.family, item.habitat, item.features, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
     return haystack.indexOf(q.toLowerCase()) >= 0;
   }
 
@@ -2562,7 +2740,13 @@
       return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
     });
     var tags = allTags(list);
-    var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.tag); });
+    var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.tag, filterState.category); });
+    var categoryShelf = BD.categoryShelf({
+      items: list,
+      active: filterState.category,
+      action: 'specimen-cat',
+      label: '标本分类'
+    });
 
     var chips = ['<button class="bd-chip' + (filterState.tag ? '' : ' is-on') + '" data-act="specimen-tag" data-tag="">全部<span>' + list.length + '</span></button>'];
     tags.slice(0, 12).forEach(function (tag) {
@@ -2591,6 +2775,7 @@
       '    </div>',
       ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-specimen">' + BD.ICON.plus + '收录一份标本</button>',
       '  </header>',
+      categoryShelf,
       '  <div class="bd-toolbar">',
       '    <div class="bd-search-inline">',
       '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
@@ -2610,6 +2795,20 @@
     BD.renderSpecimens();
   });
 
+  BD.on('specimen-cat', function (el) {
+    filterState.category = el.getAttribute('data-cat') || '';
+    BD.renderSpecimens();
+  });
+
+  BD.on('lightbox-specimen', function (el) {
+    var id = el.getAttribute('data-id');
+    var item = BD.getState().specimens.filter(function (x) { return x.id === id; })[0];
+    if (!item) return;
+    var caption = item.name || '标本';
+    if (item.latin) caption += ' · ' + item.latin;
+    BD.openImageLightbox(BD.photoSrc(item), caption, true);
+  });
+
   BD.filterSpecimens = function (value) {
     filterState.q = String(value || '');
     BD.renderSpecimens();
@@ -2622,6 +2821,7 @@
     var item = BD.getState().specimens.filter(function (x) { return x.id === id; })[0];
     if (!item) return;
     var fields = [
+      BD.fieldHtml('分类', item.category ? U.esc(item.category) : '<span class="bd-muted">未分类</span>'),
       BD.fieldHtml('学名', item.latin ? '<em class="bd-latin">' + U.esc(item.latin) + '</em>' : '<span class="bd-muted">待补</span>'),
       BD.fieldHtml('类群', item.group ? U.esc(item.group) : '<span class="bd-muted">待补</span>'),
       BD.fieldHtml('科', item.family ? U.esc(item.family) : '<span class="bd-muted">待补</span>'),
@@ -2644,7 +2844,10 @@
       body: [
         '<div class="bd-detail">',
         '  <div class="bd-detail__media">',
-        BD.coverHtml(item),
+        '    <button class="bd-detail__zoom" data-act="lightbox-specimen" data-id="' + U.attr(item.id) + '" aria-label="放大查看并加水印">' +
+        BD.coverHtml(item) +
+        '<span class="bd-detail__zoom-hint">' + BD.ICON.search + '点击放大 · bigdipper 水印</span>' +
+        '</button>',
         '    <p class="bd-detail__caption">' + U.esc(item.latin || '等待补上它的学名') + '</p>',
         '  </div>',
         '  <div class="bd-detail__info">',
@@ -2667,10 +2870,15 @@
   /* ---------- 编辑 ---------- */
   function openSpecimenEditor(item) {
     var editing = item || {
-      id: '', name: '', latin: '', group: '', family: '', habitat: '', features: '', note: '',
+      id: '', name: '', latin: '', category: '', group: '', family: '', habitat: '', features: '', note: '',
       tags: [], date: U.today(), source: '', photoId: ''
     };
     var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
+    var catOptions = ['昆虫', '海洋生物', '鸟类', '植物', '真菌', '化石', '其他'];
+    BD.getState().specimens.forEach(function (spec) {
+      var cat = String(spec.category || '').trim();
+      if (cat && catOptions.indexOf(cat) < 0) catOptions.push(cat);
+    });
 
     BD.modal.open({
       title: item ? '编辑标本档案' : '收录一份标本',
@@ -2686,7 +2894,9 @@
         '    <div class="bd-form bd-form--two">',
         kit.field('物种名 *', kit.input('name', editing.name, '中文名或常用名')),
         kit.field('学名', kit.input('latin', editing.latin, 'Turritopsis dohrnii')),
-        kit.field('类群 / 分类', kit.input('group', editing.group, '刺胞动物门 · 水螅纲')),
+        kit.field('分类（书架）', '<input class="bd-input" data-field="category" list="bd-spec-cats" value="' + U.attr(editing.category || '') + '" placeholder="昆虫 / 海洋生物 / 植物…">' +
+          '<datalist id="bd-spec-cats">' + catOptions.map(function (c) { return '<option value="' + U.attr(c) + '"></option>'; }).join('') + '</datalist>'),
+        kit.field('类群（界门纲）', kit.input('group', editing.group, '刺胞动物门 · 水螅纲')),
         kit.field('科', kit.input('family', editing.family, '棒螅水母科')),
         '    </div>',
         kit.field('栖息地', kit.textarea('habitat', editing.habitat, 2, '在哪里遇见它？潮间带、浅海、林下……')),
@@ -2777,6 +2987,7 @@
       id: id || U.uid('sp'),
       name: name,
       latin: kit.read(root, 'latin'),
+      category: kit.read(root, 'category'),
       group: kit.read(root, 'group'),
       family: kit.read(root, 'family'),
       habitat: kit.read(root, 'habitat'),
@@ -2847,7 +3058,8 @@
   }
 
   function matches(item, q, category) {
-    if (category && item.category !== category) return false;
+    var cat = String(item.category || '').trim() || '未分类';
+    if (category && cat !== category) return false;
     if (!q) return true;
     var haystack = [item.title, item.category, item.intro, item.content, (item.tags || []).join(' ')].join(' ').toLowerCase();
     return haystack.indexOf(q.toLowerCase()) >= 0;
@@ -2856,6 +3068,47 @@
   function readMinutes(text) {
     var length = String(text || '').replace(/\s/g, '').length;
     return Math.max(1, Math.round(length / 320));
+  }
+
+  function attachSrc(att) {
+    if (!att) return '';
+    if (att.dataUrl) return att.dataUrl;
+    if (att.refId && BD.photos.data[att.refId]) return BD.photos.data[att.refId];
+    return att.url || '';
+  }
+
+  function attachSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(reader.error || new Error('read-failed')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function attachmentListHtml(list, options) {
+    var opts = options || {};
+    return (list || []).map(function (att, index) {
+      var src = attachSrc(att);
+      var thumb = att.kind === 'image' && src
+        ? '<span class="bd-attach-thumb"><img src="' + U.attr(src) + '" alt=""></span>'
+        : '<span class="bd-attach-thumb bd-attach-thumb--file">' + (att.kind === 'image' ? BD.ICON.image : BD.ICON.book) + '</span>';
+      return '<div class="bd-attach-item" data-index="' + index + '">' +
+        thumb +
+        '<span class="bd-attach-meta"><b>' + U.esc(att.name || '未命名文件') + '</b>' +
+        '<i>' + U.esc(att.kind === 'image' ? '图片' : '文件') + (att.size ? ' · ' + attachSize(att.size) : '') + '</i></span>' +
+        (opts.remove ? '<button type="button" class="bd-mini bd-attach-remove" data-remove-index="' + index + '">移除</button>' : '') +
+        (opts.open ? '<button type="button" class="bd-mini bd-attach-open" data-act="open-book-attach" data-index="' + index + '"' +
+          (opts.bookId ? ' data-book="' + U.attr(opts.bookId) + '"' : '') + '>' + (att.kind === 'image' ? '放大' : '打开') + '</button>' : '') +
+        '</div>';
+    }).join('');
   }
 
   BD.renderStudy = function () {
@@ -2868,12 +3121,11 @@
     });
     var cats = categoriesOf(list);
     var shown = list.filter(function (item) { return matches(item, filterState.q, filterState.category); });
-
-    var chips = ['<button class="bd-chip' + (filterState.category ? '' : ' is-on') + '" data-act="study-cat" data-cat="">全部<span>' + list.length + '</span></button>'];
-    cats.forEach(function (cat) {
-      var count = list.filter(function (item) { return item.category === cat; }).length;
-      if (!count && BASE_CATEGORIES.indexOf(cat) < 0) return;
-      chips.push('<button class="bd-chip' + (filterState.category === cat ? ' is-on' : '') + '" data-act="study-cat" data-cat="' + U.attr(cat) + '">' + U.esc(cat) + (count ? '<span>' + count + '</span>' : '') + '</button>');
+    var categoryShelf = BD.categoryShelf({
+      items: list,
+      active: filterState.category,
+      action: 'study-cat',
+      label: '书房分类'
     });
 
     var rows = shown.map(function (item) {
@@ -2898,12 +3150,12 @@
       '    </div>',
       ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-book">' + BD.ICON.plus + '放一本书进来</button>',
       '  </header>',
+      categoryShelf,
       '  <div class="bd-toolbar">',
       '    <div class="bd-search-inline">',
       '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
       '      <input class="bd-input" data-role="study-filter" value="' + U.attr(filterState.q) + '" placeholder="按标题、分类或正文查找…" aria-label="筛选书房">',
       '    </div>',
-      '    <div class="bd-chips">' + chips.join('') + '</div>',
       '  </div>',
       '  <div class="bd-shelfbooks">',
       rows || BD.emptyHtml('书房还空着', ro ? '站长还没有放上书。' : '写一篇科普，或画一张教程的分镜，把第一本册子放上架。', ro ? '' : '写第一本', 'new-book'),
@@ -2915,6 +3167,22 @@
   BD.on('study-cat', function (el) {
     filterState.category = el.getAttribute('data-cat') || '';
     BD.renderStudy();
+  });
+
+  BD.on('open-book-attach', function (el) {
+    var bookId = el.getAttribute('data-book');
+    var index = parseInt(el.getAttribute('data-index'), 10);
+    var book = BD.getState().books.filter(function (x) { return x.id === bookId; })[0];
+    if (!book) return;
+    var att = (book.attachments || [])[index];
+    if (!att) return;
+    var src = attachSrc(att);
+    if (!src) { BD.toast('这个文件只存在线上，刷新后再试'); return; }
+    if (att.kind === 'image') {
+      BD.openImageLightbox(src, att.name || book.title, false);
+    } else {
+      BD.openAttachment(att);
+    }
   });
 
   BD.filterStudy = function (value) {
@@ -2940,6 +3208,9 @@
         '<div class="bd-richtext">' + (U.richText(item.content) || '<p class="bd-placeholder-text">这一页还是空的。</p>') + '</div>',
         item.tags && item.tags.length ? '<div class="bd-card__tags">' + BD.tagHtml(item.tags, 20) + '</div>' : '',
         source ? '<p class="bd-source">参考资料：<button class="bd-link" data-act="open-link" data-url="' + U.attr(source) + '">' + U.esc(source.replace(/^https?:\/\//, '')) + '</button></p>' : '',
+        item.attachments && item.attachments.length
+          ? '<div class="bd-attach-view"><h4>照片与文件</h4>' + attachmentListHtml(item.attachments, { open: true, bookId: item.id }) + '</div>'
+          : '',
         '  </article>',
         '</div>'
       ].join(''),
@@ -2958,6 +3229,8 @@
     };
     var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
     var catOptions = categoriesOf(BD.getState().books);
+    var attachments = (editing.attachments || []).map(function (att) { return Object.assign({}, att); });
+    var removedRefIds = [];
 
     BD.modal.open({
       title: item ? '编辑册子' : '放一本书进书房',
@@ -2977,6 +3250,12 @@
         '    </div>',
         kit.field('简介', kit.textarea('intro', editing.intro, 2, '一两句话，告诉未来的自己这本写了什么')),
         kit.field('正文', kit.textarea('content', editing.content, 12, '支持简单 Markdown：## 小标题、- 列表、1. 步骤、**重点**')),
+        '    <div class="bd-attach-editor">',
+        '      <div class="bd-attach-editor__head"><h3>照片和文件</h3>' +
+        '<label class="bd-btn bd-btn--small bd-btn--ghost bd-btn--file">' + BD.ICON.upload + '添加照片/文件<input class="bd-fileinput" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.zip,.ppt,.pptx,.xls,.xlsx" data-role="attach-input"></label></div>',
+        '      <div class="bd-attach-list" data-role="attach-list"></div>',
+        '      <p class="bd-hint">可以放过程照片、PDF 笔记、参考图；单个文件建议 15MB 以内。</p>',
+        '    </div>',
         '    <div class="bd-form bd-form--two">',
         kit.field('标签', kit.input('tags', (editing.tags || []).join('，'), '用逗号分隔')),
         kit.field('参考资料链接', kit.input('source', editing.source, 'https://…（可选）')),
@@ -3007,6 +3286,66 @@
     });
     var wikiInput = root.querySelector('[data-role="wiki-q"]');
     if (wikiInput) wikiInput.value = editing.title || '';
+
+    var attachList = root.querySelector('[data-role="attach-list"]');
+    var attachInput = root.querySelector('[data-role="attach-input"]');
+    function renderAttach() {
+      if (!attachList) return;
+      attachList.innerHTML = attachments.length
+        ? attachmentListHtml(attachments, { remove: true })
+        : '<p class="bd-hint">还没有附件，可以添加照片、PDF 或文档。</p>';
+    }
+    renderAttach();
+    root.__attachments = attachments;
+    root.__removedRefIds = removedRefIds;
+
+    if (attachList) {
+      attachList.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-remove-index]');
+        if (!button) return;
+        var index = parseInt(button.getAttribute('data-remove-index'), 10);
+        var att = attachments[index];
+        if (!att) return;
+        if (att.refId && !att.isNew) removedRefIds.push(att.refId);
+        attachments.splice(index, 1);
+        renderAttach();
+      });
+    }
+
+    if (attachInput) {
+      attachInput.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(attachInput.files || []);
+        attachInput.value = '';
+        var chain = Promise.resolve();
+        files.forEach(function (file) {
+          chain = chain.then(function () {
+            if (/^image\//i.test(file.type || '')) {
+              return BD.image.fromFile(file).then(function (dataUrl) {
+                attachments.push({
+                  id: U.uid('at'), name: file.name || '照片', mime: 'image/jpeg',
+                  size: file.size, kind: 'image', dataUrl: dataUrl, isNew: true
+                });
+              }).catch(function () {
+                BD.toast('图片读不出来：' + file.name);
+              });
+            }
+            if (file.size > 15 * 1024 * 1024) {
+              BD.toast('文件超过 15MB：' + file.name);
+              return;
+            }
+            return readAsDataUrl(file).then(function (dataUrl) {
+              attachments.push({
+                id: U.uid('at'), name: file.name || '文件', mime: file.type || 'application/octet-stream',
+                size: file.size, kind: 'file', dataUrl: dataUrl, isNew: true
+              });
+            }).catch(function () {
+              BD.toast('文件读取失败：' + file.name);
+            });
+          });
+        });
+        chain.then(renderAttach);
+      });
+    }
   }
 
   BD.on('new-book', function () { openBookEditor(null); });
@@ -3045,6 +3384,20 @@
       photoUrl = photoState.photoUrl;
     }
 
+    var recordAttachments = (root.__attachments || []).map(function (att) {
+      if (att.isNew && att.dataUrl) {
+        return {
+          id: att.id, name: att.name, mime: att.mime, size: att.size, kind: att.kind,
+          refId: BD.photos.put(att.dataUrl), url: ''
+        };
+      }
+      return {
+        id: att.id, name: att.name, mime: att.mime, size: att.size, kind: att.kind,
+        refId: att.refId || '', url: att.url || ''
+      };
+    });
+    (root.__removedRefIds || []).forEach(function (refId) { BD.photos.remove(refId); });
+
     var record = {
       id: id || U.uid('bk'),
       title: title,
@@ -3053,6 +3406,7 @@
       content: kit.read(root, 'content'),
       tags: U.tags(kit.read(root, 'tags')),
       source: kit.read(root, 'source'),
+      attachments: recordAttachments,
       photoId: photoId,
       photoUrl: photoUrl,
       createdAt: existing ? existing.createdAt : new Date().toISOString()
@@ -3078,6 +3432,9 @@
     if (!item) return;
     if (!window.confirm('把「' + (item.title || '这本册子') + '」从书房撤下？')) return;
     if (item.photoId) BD.photos.remove(item.photoId);
+    (item.attachments || []).forEach(function (att) {
+      if (att.refId) BD.photos.remove(att.refId);
+    });
     st.books = st.books.filter(function (x) { return x.id !== id; });
     BD.markChanged();
     BD.saveState();
@@ -3119,7 +3476,8 @@
   }
 
   function matches(item, q, category) {
-    if (category && item.category !== category) return false;
+    var cat = String(item.category || '').trim() || '未分类';
+    if (category && cat !== category) return false;
     if (!q) return true;
     var haystack = [item.name, item.category, item.spec, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
     return haystack.indexOf(q.toLowerCase()) >= 0;
@@ -3144,11 +3502,12 @@
       totalRevenue += num(item.price) * (qty || 1);
     });
 
-    var chips = ['<button class="bd-chip' + (filterState.category ? '' : ' is-on') + '" data-act="shelf-cat" data-cat="">全部<span>' + list.length + '</span></button>'];
-    cats.forEach(function (cat) {
-      var count = list.filter(function (item) { return item.category === cat; }).length;
-      if (!count && BASE_CATEGORIES.indexOf(cat) < 0) return;
-      chips.push('<button class="bd-chip' + (filterState.category === cat ? ' is-on' : '') + '" data-act="shelf-cat" data-cat="' + U.attr(cat) + '">' + U.esc(cat) + (count ? '<span>' + count + '</span>' : '') + '</button>');
+    var chips = [];
+    var categoryShelf = BD.categoryShelf({
+      items: list,
+      active: filterState.category,
+      action: 'shelf-cat',
+      label: '货架分类'
     });
 
     var cards = shown.map(function (item) {
@@ -3186,12 +3545,12 @@
       '    <div class="bd-ledger__cell"><span>预计售价</span><b>¥' + U.money(totalRevenue) + '</b><i>若全部售出</i></div>',
       '    <div class="bd-ledger__cell bd-ledger__cell--accent"><span>预计毛利</span><b>¥' + U.money(totalRevenue - totalCost) + '</b><i>售价 − 成本</i></div>',
       '  </div>',
+      categoryShelf,
       '  <div class="bd-toolbar">',
       '    <div class="bd-search-inline">',
       '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
       '      <input class="bd-input" data-role="shelf-filter" value="' + U.attr(filterState.q) + '" placeholder="按名称、工艺或备注查找…" aria-label="筛选货架">',
       '    </div>',
-      '    <div class="bd-chips">' + chips.join('') + '</div>',
       '  </div>',
       '  <div class="bd-goods">',
       cards || BD.emptyHtml('货架上还没有东西', ro ? '站长还没有上架周边。' : '做过的徽章、立牌、贴纸，记下它们的规格与成本，慢慢就成了一本小账。', ro ? '' : '记第一件周边', 'new-good'),
@@ -3859,6 +4218,11 @@
       return;
     }
     BD.cloud.saveConfig(form);
+    BD.guestbookRepo = form.repo;
+    if (BD.guestbook) {
+      BD.guestbook.repo = form.repo;
+      BD.guestbook.loadedAt = 0;
+    }
     BD.refresh();
     BD.updatePublishButton();
     var status = root.querySelector('[data-role="sync-status"]');
@@ -3997,6 +4361,252 @@
     if (BD.cloud) BD.cloud.dismiss();
   });
 
+  /* ---------- 图片放大与 bigdipper 水印 ---------- */
+  function bakeWatermark(src, label, done) {
+    var img = new Image();
+    var settled = false;
+    function finish(value) {
+      if (settled) return;
+      settled = true;
+      done(value || '');
+    }
+    img.crossOrigin = 'anonymous';
+    img.onload = function () {
+      try {
+        var max = 1800;
+        var ratio = Math.min(1, max / Math.max(img.width, img.height));
+        var w = Math.max(1, Math.round(img.width * ratio));
+        var h = Math.max(1, Math.round(img.height * ratio));
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) { finish(''); return; }
+        ctx.drawImage(img, 0, 0, w, h);
+        ctx.save();
+        ctx.globalAlpha = 0.14;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '600 ' + Math.max(22, Math.round(w / 26)) + 'px -apple-system, "Helvetica Neue", sans-serif';
+        ctx.rotate(-Math.PI / 6);
+        var stepX = Math.max(240, w / 2.6);
+        var stepY = Math.max(110, h / 6);
+        for (var y = -h; y < h * 2; y += stepY) {
+          for (var x = -w; x < w * 2; x += stepX) {
+            ctx.fillText(label, x, y);
+          }
+        }
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.fillStyle = '#f4e7c8';
+        ctx.font = '600 ' + Math.max(20, Math.round(w / 30)) + 'px -apple-system, "Helvetica Neue", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(label, w - 24, h - 20);
+        ctx.restore();
+        finish(canvas.toDataURL('image/jpeg', 0.9));
+      } catch (err) {
+        finish('');
+      }
+    };
+    img.onerror = function () { finish(''); };
+    img.src = src;
+  }
+
+  BD.closeLightbox = function () {
+    var node = BD.root && BD.root.querySelector('[data-role="lightbox"]');
+    if (!node) return false;
+    if (node.parentNode) node.parentNode.removeChild(node);
+    return true;
+  };
+
+  BD.openImageLightbox = function (src, caption, watermark) {
+    if (!BD.root || !src) return;
+    BD.closeLightbox();
+    var wrap = document.createElement('div');
+    wrap.innerHTML = '<div class="bd-lightbox" data-role="lightbox">' +
+      '<div class="bd-lightbox__backdrop" data-act="close-lightbox"></div>' +
+      '<button class="bd-iconbtn bd-lightbox__close" data-act="close-lightbox" aria-label="关闭">' + BD.ICON.close + '</button>' +
+      '<div class="bd-lightbox__frame">' +
+      '<img data-role="lightbox-img" src="' + U.attr(src) + '" alt="' + U.attr(caption || '图片') + '">' +
+      (watermark ? '<span class="bd-lightbox__wm">bigdipper</span>' : '') +
+      '</div>' +
+      (caption ? '<p class="bd-lightbox__caption">' + U.esc(caption) + '</p>' : '') +
+      '</div>';
+    var node = wrap.firstChild;
+    BD.root.appendChild(node);
+    if (watermark) {
+      var img = node.querySelector('[data-role="lightbox-img"]');
+      bakeWatermark(src, 'bigdipper', function (dataUrl) {
+        if (dataUrl && img) img.src = dataUrl;
+      });
+    }
+  };
+
+  BD.on('close-lightbox', function () {
+    BD.closeLightbox();
+  });
+
+  /* ---------- 留言角：访客写 GitHub Issue，站长读取 ---------- */
+  BD.guestbookRepo = '';
+  BD.guestbook = {
+    repo: '',
+    label: 'guestbook',
+    items: [],
+    loading: false,
+    error: '',
+    loadedAt: 0
+  };
+
+  BD.guestbook.panelHtml = function () {
+    if (!BD.config.search) return '';
+    var g = BD.guestbook;
+    var canWrite = !!g.repo;
+    return '<section class="bd-panel bd-guestbook">' +
+      '<div class="bd-panel__head">' +
+      '<h2 class="bd-h2"><span class="bd-h2__no">04</span>留言角</h2>' +
+      (canWrite ? '<button class="bd-btn bd-btn--small bd-btn--gold" data-act="guestbook-write">' + BD.ICON.feather + '写留言</button>' : '') +
+      '</div>' +
+      '<p class="bd-hint">' +
+      (canWrite
+        ? '访客可以在这里留言；留言会提交到 GitHub Issues，站长在 GitHub 上查看和回复。'
+        : '站长还没有开通留言角。') +
+      '</p>' +
+      '<div data-role="guestbook-list">' + BD.guestbook.listHtml() + '</div>' +
+      '<div class="bd-guestbook__foot">' +
+      (canWrite ? '<button class="bd-mini" data-act="guestbook-refresh">刷新留言</button>' : '') +
+      (canWrite ? '<button class="bd-mini" data-act="open-guestbook">在 GitHub 查看</button>' : '') +
+      '</div>' +
+      '</section>';
+  };
+
+  BD.guestbook.listHtml = function () {
+    var g = BD.guestbook;
+    if (g.error && !g.items.length) {
+      return '<p class="bd-hint">留言加载失败：' + U.esc(g.error) + '</p>';
+    }
+    if (!g.items.length) {
+      return '<p class="bd-hint">' + (g.loading ? '正在加载留言…' : '还没有留言，来写第一条。') + '</p>';
+    }
+    return g.items.map(function (item) {
+      return '<article class="bd-guestmsg">' +
+        '<p class="bd-guestmsg__meta">@' + U.esc(item.user) + ' · ' + U.esc(U.dateLabel(item.createdAt)) +
+        (item.comments ? ' · ' + item.comments + ' 条回复' : '') + '</p>' +
+        '<h4>' + U.esc(item.title) + '</h4>' +
+        '<p>' + U.esc(U.clampText(item.body, 180)) + '</p>' +
+        '<button class="bd-mini" data-act="open-guest-issue" data-url="' + U.attr(item.url) + '">在 GitHub 看这条</button>' +
+        '</article>';
+    }).join('');
+  };
+
+  BD.guestbook.renderList = function () {
+    var node = BD.root && BD.root.querySelector('[data-role="guestbook-list"]');
+    if (node) node.innerHTML = BD.guestbook.listHtml();
+  };
+
+  BD.guestbook.refresh = function (force) {
+    var g = BD.guestbook;
+    if (!BD.config.search || !g.repo || g.loading) return;
+    if (!force && g.loadedAt && Date.now() - g.loadedAt < 60000) return;
+    if (!BD.http || !BD.http.get) {
+      g.error = '当前版本不能联网读取留言';
+      g.renderList();
+      return;
+    }
+    g.loading = true;
+    g.error = '';
+    var url = 'https://api.github.com/repos/' + g.repo + '/issues?state=all&per_page=30&sort=created&direction=desc';
+    BD.http.get(url, {
+      credentials: 'omit',
+      headers: { Accept: 'application/vnd.github+json' }
+    }, 12000).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (list) {
+      g.items = (list || []).filter(function (issue) {
+        if (!issue || issue.pull_request) return false;
+        var title = String(issue.title || '');
+        var labels = (issue.labels || []).map(function (label) { return label && label.name; });
+        return title.indexOf('留言') === 0 || labels.indexOf('guestbook') >= 0;
+      }).map(function (issue) {
+        return {
+          title: issue.title || '留言',
+          body: issue.body || '',
+          user: issue.user && issue.user.login ? issue.user.login : '访客',
+          createdAt: issue.created_at || '',
+          comments: issue.comments || 0,
+          url: issue.html_url || ''
+        };
+      });
+    }).catch(function (err) {
+      g.error = err && err.message ? err.message : '网络错误';
+    }).then(function () {
+      g.loading = false;
+      g.loadedAt = Date.now();
+      g.renderList();
+    });
+  };
+
+  BD.guestbook.autoRefresh = function () {
+    var g = BD.guestbook;
+    g.repo = g.repo || BD.guestbookRepo || (BD.cloud && BD.cloud.config && BD.cloud.config.repo) || '';
+    if (!g.repo) return;
+    g.refresh(false);
+  };
+
+  BD.guestbook.openComposer = function () {
+    var g = BD.guestbook;
+    if (!g.repo) {
+      BD.toast('站长还没有开通留言角');
+      return;
+    }
+    BD.modal.open({
+      title: '写留言',
+      kicker: 'GUEST BOOK',
+      size: 'small',
+      body: [
+        '<p class="bd-hint">留言会提交到 GitHub Issues，站长在 GitHub 上查看。提交需要登录 GitHub；如果没有账号，可以先把留言复制发给站长。</p>',
+        '<label class="bd-field-label">昵称<input class="bd-input" data-field="guest-name" placeholder="怎么称呼你？（可留空）"></label>',
+        '<label class="bd-field-label">留言<textarea class="bd-input bd-textarea" rows="6" data-field="guest-text" placeholder="想对站长说的话、想问的问题、想看到的图鉴……"></textarea></label>'
+      ].join(''),
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="close-modal">取消</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="guestbook-send">' + BD.ICON.arrow + '去 GitHub 发布</button>'
+    });
+  };
+
+  BD.on('guestbook-write', function () {
+    BD.guestbook.openComposer();
+  });
+
+  BD.on('guestbook-refresh', function () {
+    BD.guestbook.loadedAt = 0;
+    BD.guestbook.refresh(true);
+  });
+
+  BD.on('guestbook-send', function () {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var g = BD.guestbook;
+    var name = (root.querySelector('[data-field="guest-name"]').value || '').trim();
+    var text = (root.querySelector('[data-field="guest-text"]').value || '').trim();
+    if (!text) { BD.toast('留言还是空的'); return; }
+    var title = '留言 · ' + (name || '匿名');
+    var body = text + '\n\n---\n来自「北斗杂货铺」留言角';
+    var url = 'https://github.com/' + g.repo + '/issues/new?' +
+      'title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+    BD.modal.close();
+    BD.openExternal(url);
+    BD.toast('在 GitHub 页面点 Submit new issue，发布后刷新留言角');
+  });
+
+  BD.on('open-guestbook', function () {
+    if (BD.guestbook.repo) BD.openExternal('https://github.com/' + BD.guestbook.repo + '/issues');
+  });
+
+  BD.on('open-guest-issue', function (el) {
+    BD.openExternal(el.getAttribute('data-url'));
+  });
+
   /* ---------- 全局绑定 ---------- */
   var bound = null;
 
@@ -4048,9 +4658,12 @@
     };
 
     handlers.keydown = function (event) {
-      if (event.key === 'Escape' && BD.modal.isOpen()) {
-        BD.modal.close();
-        return;
+      if (event.key === 'Escape') {
+        if (BD.closeLightbox && BD.closeLightbox()) return;
+        if (BD.modal.isOpen()) {
+          BD.modal.close();
+          return;
+        }
       }
       var target = event.target;
       if (!target || !target.getAttribute) return;
@@ -4116,6 +4729,8 @@
       if (disposed) return;
       try {
         BD.syncLocalChanged();
+        BD.guestbookRepo = (BD.cloud && BD.cloud.config && BD.cloud.config.repo) || BD.guestbookRepo || '';
+        if (BD.guestbook) BD.guestbook.repo = BD.guestbookRepo;
         root.innerHTML = '';
         BD.mountShell(root);
         BD.refresh();

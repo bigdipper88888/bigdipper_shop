@@ -709,6 +709,24 @@
 .bd-essay__more { display: inline-flex; align-items: center; margin-top: 8px; font-size: 10px; letter-spacing: 0.14em; color: var(--bd-foam-dim); }
 .bd-essay__more .bd-i { width: 13px; height: 13px; margin-left: 5px; }
 
+/* 留言角 */
+.bd-guestbook { margin-bottom: 24px; }
+.bd-guestbook__foot { display: flex; flex-wrap: wrap; margin-top: 10px; }
+.bd-guestbook__foot .bd-mini { margin: 0 8px 6px 0; color: var(--bd-cream); border-color: rgba(159, 216, 203, 0.3); }
+.bd-guestmsg { padding: 12px 0; border-top: 1px dashed rgba(159, 216, 203, 0.14); }
+.bd-guestmsg:first-child { border-top: 0; padding-top: 2px; }
+.bd-guestmsg__meta { margin: 0; font-size: 10px; letter-spacing: 0.08em; color: rgba(159, 216, 203, 0.55); }
+.bd-guestmsg h4 {
+  margin: 4px 0 6px;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--bd-cream);
+}
+.bd-guestmsg p { margin: 0 0 8px; font-size: 12px; line-height: 1.8; color: rgba(244, 234, 210, 0.7); white-space: pre-wrap; word-break: break-word; }
+.bd-guestmsg .bd-mini { color: var(--bd-cream); border-color: rgba(159, 216, 203, 0.3); }
+
 /* ---------- 板块页 ---------- */
 .bd-section { max-width: 1180px; margin: 0 auto; }
 .bd-section__head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 26px; }
@@ -770,6 +788,91 @@
 .bd-chip:hover { border-color: rgba(159, 216, 203, 0.45); color: var(--bd-cream); }
 .bd-chip.is-on { background: rgba(216, 180, 106, 0.16); border-color: rgba(216, 180, 106, 0.55); color: var(--bd-gold-soft); }
 .bd-chip span { margin-left: 6px; font-size: 9.5px; opacity: 0.65; }
+
+/* 分类书架：每个分类是一本立着的书 */
+.bd-cat-shelf { margin: 0 0 24px; }
+.bd-cat-books {
+  display: flex;
+  align-items: flex-end;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 4px 0 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.bd-catbook {
+  position: relative;
+  width: 62px;
+  height: 126px;
+  flex: none;
+  margin-right: 10px;
+  padding: 12px 5px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 3px 7px 7px 3px;
+  overflow: hidden;
+  text-align: center;
+  color: var(--bd-cream);
+  background: linear-gradient(150deg, #1d6e75 0%, #0f434f 55%, #0a2b38 100%);
+  box-shadow: 0 10px 20px rgba(2, 9, 14, 0.4), inset 0 0 0 1px rgba(244, 234, 210, 0.1);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+.bd-catbook::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 9px;
+  bottom: 0;
+  width: 1px;
+  background: rgba(216, 180, 106, 0.35);
+}
+.bd-catbook__spine {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 8px;
+  background: rgba(3, 12, 18, 0.42);
+}
+.bd-catbook__title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  max-height: 84px;
+  overflow: hidden;
+  padding-top: 2px;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: 0.16em;
+  color: #f8f0dc;
+}
+.bd-catbook__count {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: rgba(244, 234, 210, 0.6);
+}
+.bd-catbook--all { background: linear-gradient(150deg, #2f5a5d 0%, #1c3a40 60%, #14272e 100%); }
+.bd-catbook--tone0 { background: linear-gradient(150deg, #1d6e75 0%, #0f434f 55%, #0a2b38 100%); }
+.bd-catbook--tone1 { background: linear-gradient(150deg, #46506e 0%, #2a3350 55%, #1a2038 100%); }
+.bd-catbook--tone2 { background: linear-gradient(150deg, #8a6238 0%, #5b3f24 55%, #332314 100%); }
+.bd-catbook--tone3 { background: linear-gradient(150deg, #3c6b5d 0%, #234a42 55%, #152f2a 100%); }
+.bd-catbook.is-on {
+  transform: translateY(-7px);
+  box-shadow: 0 16px 26px rgba(2, 9, 14, 0.5), inset 0 0 0 1px rgba(216, 180, 106, 0.75);
+}
+.bd-catbook:hover { transform: translateY(-4px); }
+.bd-catbook.is-on:hover { transform: translateY(-7px); }
+.bd-cat-board {
+  height: 10px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #6c4b2c 0%, #4a3220 45%, #2a1c12 100%);
+  box-shadow: 0 10px 18px rgba(2, 9, 14, 0.45), inset 0 1px 0 rgba(244, 234, 210, 0.2);
+}
+
 
 /* 卡片 */
 .bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); grid-gap: 22px; }
@@ -967,7 +1070,24 @@
 /* 详情 */
 .bd-detail { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-gap: 26px; }
 .bd-detail__media { min-width: 0; }
+.bd-detail__zoom { position: relative; display: block; width: 100%; cursor: zoom-in; text-align: left; }
 .bd-detail__media .bd-cover { border-radius: 10px; padding-top: 78%; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35); }
+.bd-detail__zoom-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(6, 19, 29, 0.72);
+  border: 1px solid rgba(244, 234, 210, 0.28);
+  color: var(--bd-cream);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+.bd-detail__zoom-hint .bd-i { width: 13px; height: 13px; margin-right: 5px; }
 .bd-detail__caption { margin: 10px 0 0; text-align: center; font-size: 11px; letter-spacing: 0.06em; color: rgba(159, 216, 203, 0.55); }
 .bd-detail__name { margin: 0; font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif; font-size: 26px; font-weight: 600; letter-spacing: 0.12em; color: #f8f0dc; }
 .bd-detail__sub { margin: 4px 0 16px; font-size: 11.5px; letter-spacing: 0.08em; color: rgba(159, 216, 203, 0.6); }
@@ -983,6 +1103,53 @@
 .bd-editor { display: grid; grid-template-columns: 320px minmax(0, 1fr); grid-gap: 26px; align-items: start; }
 .bd-editor__media { min-width: 0; }
 .bd-editor__fields { min-width: 0; }
+
+/* 书房附件 */
+.bd-attach-editor {
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px dashed rgba(159, 216, 203, 0.22);
+  border-radius: 10px;
+}
+.bd-attach-editor__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.bd-attach-editor__head h3 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(159, 216, 203, 0.7);
+}
+.bd-attach-list { display: flex; flex-direction: column; }
+.bd-attach-item { display: flex; align-items: center; padding: 8px 0; border-bottom: 1px dashed rgba(159, 216, 203, 0.12); }
+.bd-attach-item:last-child { border-bottom: 0; }
+.bd-attach-thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  margin-right: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(159, 216, 203, 0.08);
+  color: var(--bd-foam);
+}
+.bd-attach-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.bd-attach-thumb .bd-i { width: 20px; height: 20px; }
+.bd-attach-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bd-attach-meta b {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--bd-cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bd-attach-meta i { font-style: normal; font-size: 10px; color: rgba(244, 234, 210, 0.45); margin-top: 2px; }
+.bd-attach-remove, .bd-attach-open { margin-left: 8px; color: var(--bd-cream); flex: none; }
+.bd-attach-view { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(159, 216, 203, 0.12); }
+.bd-attach-view h4 { margin: 0 0 6px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.14em; color: var(--bd-gold-soft); }
 
 .bd-photo__frame {
   position: relative;
@@ -1342,6 +1509,69 @@
 .bd-fatal h2 { margin: 10px 0 12px; font-family: "Songti SC", "STSong", Georgia, serif; font-size: 22px; letter-spacing: 0.12em; color: var(--bd-cream); }
 .bd-fatal p { margin: 0 0 10px; font-size: 12px; line-height: 1.9; color: rgba(244, 234, 210, 0.58); }
 .bd-fatal p:last-child { margin-bottom: 0; }
+
+/* ---------- 图片放大 ---------- */
+.bd-lightbox {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+.bd-lightbox__backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(2, 9, 14, 0.94); }
+.bd-lightbox__frame {
+  position: relative;
+  z-index: 1;
+  max-width: 94vw;
+  max-height: 80vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bd-lightbox__frame img {
+  max-width: 94vw;
+  max-height: 80vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.7);
+}
+.bd-lightbox__wm {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  z-index: 2;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(244, 231, 200, 0.9);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.bd-lightbox__caption {
+  position: relative;
+  z-index: 1;
+  margin: 14px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 234, 210, 0.75);
+  text-align: center;
+}
+.bd-lightbox__close {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  z-index: 2;
+  color: var(--bd-cream);
+  background: rgba(6, 19, 29, 0.7);
+  border: 1px solid var(--bd-line);
+}
 
 /* ---------- 提示 ---------- */
 .bd-toast {
