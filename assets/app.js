@@ -4550,6 +4550,15 @@
   BD.guestbook.autoRefresh = function () {
     var g = BD.guestbook;
     g.repo = g.repo || BD.guestbookRepo || (BD.cloud && BD.cloud.config && BD.cloud.config.repo) || '';
+    /* GitHub Pages：从当前地址推导仓库，避免旧缓存里没有 repo 字段 */
+    if (!g.repo && typeof location !== 'undefined' && /\.github\.io$/i.test(location.hostname || '')) {
+      var owner = String(location.hostname || '').split('.')[0];
+      var seg = String(location.pathname || '').split('/').filter(Boolean)[0];
+      if (owner && seg) {
+        g.repo = owner + '/' + seg;
+        BD.guestbookRepo = g.repo;
+      }
+    }
     if (!g.repo) return;
     g.refresh(false);
   };
