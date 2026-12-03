@@ -4469,7 +4469,7 @@
       '</div>' +
       '<p class="bd-hint">' +
       (canWrite
-        ? '访客可以在这里留言；留言会提交到 GitHub Issues，站长在 GitHub 上查看和回复。'
+        ? '访客可以在这里留言；留言会提交到 GitHub Issues，站长在 GitHub 上查看和回复。站长关闭 issue 后，留言会从这里消失。'
         : '站长还没有开通留言角。') +
       '</p>' +
       '<div data-role="guestbook-list">' + BD.guestbook.listHtml() + '</div>' +
@@ -4515,7 +4515,7 @@
     }
     g.loading = true;
     g.error = '';
-    var url = 'https://api.github.com/repos/' + g.repo + '/issues?state=all&per_page=30&sort=created&direction=desc';
+    var url = 'https://api.github.com/repos/' + g.repo + '/issues?state=open&per_page=30&sort=created&direction=desc';
     BD.http.get(url, {
       credentials: 'omit',
       headers: { Accept: 'application/vnd.github+json' }
