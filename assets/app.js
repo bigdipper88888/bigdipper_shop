@@ -4327,10 +4327,10 @@
         ? (photo
           ? '<div class="bd-design-photo__view"><img src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + ' 配图"><button class="bd-mini" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button></div>'
           : (defaultArt
-            ? '<div class="bd-design-photo__default">' + defaultArt + '</div>'
+            ? '<div class="bd-design-photo__default">' + defaultArt + '</div><button class="bd-mini bd-design-photo__zoom" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button>'
             : '<p class="bd-hint">这张牌还没有配图。</p>'))
         : (defaultArt
-          ? '<div class="bd-design-photo__default">' + defaultArt + '</div><p class="bd-hint">这是默认牌面；上传后会替换它。</p>'
+          ? '<div class="bd-design-photo__default">' + defaultArt + '</div><button class="bd-mini bd-design-photo__zoom" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button><p class="bd-hint">这是默认牌面；上传后会替换它。</p>'
           : '') +
           kit.photoPanelHtml(entry, '给这张牌配一张图：牌面、手稿、参考照片都可以；发布时会一起上传。') +
           (photo ? '<button class="bd-mini bd-design-photo__zoom" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button>' : ''),
@@ -4439,6 +4439,9 @@
     var card = cardById(id);
     var entry = entries()[id] || {};
     var src = entryPhoto(entry);
+    if (!src && BD.TAROT_ART && BD.TAROT_ART[id]) {
+      src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BD.TAROT_ART[id]);
+    }
     if (!card || !src) return;
     BD.openImageLightbox(src, card.name + ' · 牌面配图', false);
   });
