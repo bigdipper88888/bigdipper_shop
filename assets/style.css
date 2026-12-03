@@ -805,10 +805,11 @@
   height: 132px;
   flex: none;
   margin-right: 10px;
-  padding: 13px 5px 8px;
+  padding: 10px 5px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   border: 1px solid rgba(216, 180, 106, 0.28);
   border-radius: 3px 7px 7px 3px;
   overflow: hidden;
@@ -855,7 +856,8 @@
   white-space: nowrap;
   max-height: 88px;
   overflow: hidden;
-  padding-top: 3px;
+  padding-top: 0;
+  margin: 0;
   font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
   font-size: 14px;
   line-height: 1.3;
@@ -865,13 +867,17 @@
 }
 .bd-catbook--long .bd-catbook__title { font-size: 12.5px; letter-spacing: 0.06em; }
 .bd-catbook__count {
-  position: relative;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
   z-index: 1;
-  margin-top: auto;
-  padding-top: 5px;
+  margin: 0;
+  padding-top: 0;
   font-size: 9px;
   line-height: 1;
   letter-spacing: 0.1em;
+  text-align: center;
   color: rgba(244, 234, 210, 0.62);
 }
 .bd-catbook__count::before {
