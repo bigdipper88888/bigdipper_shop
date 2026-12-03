@@ -361,6 +361,10 @@
             if (att && att.refId && ids.indexOf(att.refId) < 0) ids.push(att.refId);
           });
         });
+        Object.keys(st.tarot || {}).forEach(function (key) {
+          var entry = st.tarot[key];
+          if (entry && entry.photoId && ids.indexOf(entry.photoId) < 0) ids.push(entry.photoId);
+        });
       }
       self.ready = Promise.all(ids.map(function (id) {
         return api.getStorage({ key: PHOTO_KEY_PREFIX + id }).then(function (res) {
@@ -1412,6 +1416,12 @@
         }
       });
     });
+    Object.keys(state.tarot || {}).forEach(function (id) {
+      var entry = state.tarot[id];
+      if (entry && entry.photoId && BD.photos.data[entry.photoId] && photoIds.indexOf(entry.photoId) < 0) {
+        photoIds.push(entry.photoId);
+      }
+    });
 
     var parentSha = '';
     var baseTree = '';
@@ -1496,6 +1506,13 @@
             return next;
           });
           return copy;
+        });
+        published.tarot = {};
+        Object.keys(state.tarot || {}).forEach(function (id) {
+          var entry = Object.assign({}, state.tarot[id]);
+          if (entry.photoId && photoUrls[entry.photoId]) entry.photoUrl = photoUrls[entry.photoId];
+          delete entry.photoId;
+          published.tarot[id] = entry;
         });
         var payload = {
           app: SITE_APP,
@@ -4032,6 +4049,7 @@
   'use strict';
 
   var U = BD.util;
+  var kit = BD.kit;
   var filterState = { q: '', group: '' };
   var GROUPS = ['大阿卡纳', '权杖', '圣杯', '宝剑', '星币'];
 
@@ -4053,9 +4071,15 @@
     var n = 0;
     list.forEach(function (card) {
       var entry = saved[card.id];
-      if (entry && (entry.species || entry.reason)) n += 1;
+      if (entry && (entry.species || entry.reason || entry.photoId || entry.photoUrl)) n += 1;
     });
     return n;
+  }
+
+  function entryPhoto(entry) {
+    if (!entry) return '';
+    if (entry.photoId && BD.photos.data[entry.photoId]) return BD.photos.data[entry.photoId];
+    return entry.photoUrl || '';
   }
 
   function matches(card, entry, q, group) {
@@ -4071,9 +4095,11 @@
   }
 
   function cardHtml(card, entry) {
-    var filled = !!(entry && (entry.species || entry.reason));
-    return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
+    var photo = entryPhoto(entry);
+    var filled = !!(entry && (entry.species || entry.reason || photo));
+    return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
       '<div class="bd-tarot-card__frame">' +
+      (photo ? '<img class="bd-tarot-card__photo" src="' + U.attr(photo) + '" alt="">' : '') +
       '<div class="bd-tarot-card__top"><span class="bd-tarot-card__num">' + U.esc(card.numeral) + '</span><span class="bd-tarot-card__sym">' + U.esc(card.symbol) + '</span></div>' +
       '<div class="bd-tarot-card__center">' +
       '<p class="bd-tarot-card__group">' + U.esc(card.group) + '</p>' +
@@ -4082,7 +4108,7 @@
       '</div>' +
       '<div class="bd-tarot-card__foot">' +
       (filled
-        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(entry.species || '已填写', 16)) + '</span>'
+        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(entry.species || (photo ? '已配图' : '已填写'), 16)) + '</span>'
         : '<span class="bd-tarot-card__empty">待填写</span>') +
       '</div>' +
       '</div></article>';
@@ -4166,13 +4192,23 @@
     var saved = entries();
     var entry = saved[card.id] || {};
     var ro = !!(BD.readOnly && BD.readOnly());
-    var filled = !!(entry.species || entry.reason);
+    var photo = entryPhoto(entry);
+    var filled = !!(entry.species || entry.reason || photo);
 
     var body = [
       '<div class="bd-design-sheet ' + suitClass(card) + '">',
       '  <div class="bd-design-sheet__hero">',
       '    <div class="bd-design-sheet__mark"><span>' + U.esc(card.numeral) + '</span><b>' + U.esc(card.symbol) + '</b><i>' + U.esc(card.group) + '</i></div>',
       '    <div class="bd-design-sheet__title"><p class="bd-kicker">' + U.esc(card.group) + ' · TAROT</p><h3>' + U.esc(card.name) + '</h3><p class="bd-design-sheet__en">' + U.esc(card.en) + '</p></div>',
+      '  </div>',
+      '  <div class="bd-design-photo">',
+      '    <div class="bd-design-photo__head"><h4>牌面配图</h4><span>' + (ro ? '站长配的图' : '可以上传一张') + '</span></div>',
+      ro
+        ? (photo
+          ? '<div class="bd-design-photo__view"><img src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + ' 配图"><button class="bd-mini" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button></div>'
+          : '<p class="bd-hint">这张牌还没有配图。</p>')
+        : kit.photoPanelHtml(entry, '给这张牌配一张图：牌面、手稿、参考照片都可以；发布时会一起上传。') +
+          (photo ? '<button class="bd-mini bd-design-photo__zoom" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button>' : ''),
       '  </div>',
       '  <div class="bd-meaning-grid">',
       '    <section class="bd-meaning bd-meaning--up"><h4><span>正位</span> UPRIGHT</h4><p>' + U.esc(card.upright) + '</p></section>',
@@ -4203,6 +4239,15 @@
       body: body,
       footer: footer
     });
+
+    if (!ro) {
+      var root = BD.modalRoot();
+      var photoState = { photoId: entry.photoId || '', photoUrl: entry.photoUrl || '', newPhoto: null, cleared: false };
+      if (root) {
+        root.__photoState = photoState;
+        kit.bindPhoto(root, photoState);
+      }
+    }
   };
 
   BD.on('design-save', function (el) {
@@ -4212,29 +4257,65 @@
     var species = (root.querySelector('[data-field="design-species"]').value || '').trim();
     var reason = (root.querySelector('[data-field="design-reason"]').value || '').trim();
     var saved = entries();
-    if (!species && !reason) {
+    var existing = saved[id] || {};
+    var photoId = existing.photoId || '';
+    var photoUrl = existing.photoUrl || '';
+    var photoState = root.__photoState || { newPhoto: null, cleared: false, photoUrl: photoUrl };
+
+    if (photoState.newPhoto) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = BD.photos.put(photoState.newPhoto);
+      photoUrl = '';
+    } else if (photoState.cleared) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = '';
+    } else if (photoState.photoUrl && photoState.photoUrl !== photoUrl) {
+      if (photoId) BD.photos.remove(photoId);
+      photoId = '';
+      photoUrl = photoState.photoUrl;
+    }
+
+    if (!species && !reason && !photoId && !photoUrl) {
       delete saved[id];
     } else {
-      saved[id] = { species: species, reason: reason, updatedAt: new Date().toISOString() };
+      saved[id] = {
+        species: species,
+        reason: reason,
+        photoId: photoId,
+        photoUrl: photoUrl,
+        updatedAt: new Date().toISOString()
+      };
     }
     BD.markChanged();
     BD.saveState();
     BD.modal.close();
     BD.renderDesign();
-    BD.toast(species || reason ? '已记下这张牌的候选' : '已清空');
+    BD.toast(species || reason || photoId || photoUrl ? '已保存这张牌' : '已清空');
   });
 
   BD.on('design-clear', function (el) {
     var id = el.getAttribute('data-id');
     var saved = entries();
-    if (!saved[id]) return;
-    if (!window.confirm('清空这张牌的候选物种和原因？')) return;
+    var entry = saved[id];
+    if (!entry) return;
+    if (!window.confirm('清空这张牌的候选物种、原因和配图？')) return;
+    if (entry.photoId) BD.photos.remove(entry.photoId);
     delete saved[id];
     BD.markChanged();
     BD.saveState();
     BD.modal.close();
     BD.renderDesign();
     BD.toast('已清空');
+  });
+
+  BD.on('design-photo-open', function (el) {
+    var id = el.getAttribute('data-id');
+    var card = cardById(id);
+    var entry = entries()[id] || {};
+    var src = entryPhoto(entry);
+    if (!card || !src) return;
+    BD.openImageLightbox(src, card.name + ' · 牌面配图', false);
   });
 })(window.Beidou = window.Beidou || {});
 
