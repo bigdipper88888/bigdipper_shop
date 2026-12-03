@@ -3,9 +3,9 @@
  */
 
 .bd-root {
-  --bd-night: #06131d;
-  --bd-deep: #08202c;
-  --bd-deep2: #0b2a36;
+  --bd-night: #040e18;
+  --bd-deep: #061a2a;
+  --bd-deep2: #082636;
   --bd-teal: #1f6f78;
   --bd-teal-soft: #2a8d8f;
   --bd-foam: #9fd8cb;
@@ -56,9 +56,9 @@
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(1200px 600px at 78% -10%, rgba(31, 111, 120, 0.36), transparent 62%),
-    radial-gradient(900px 520px at 8% 8%, rgba(80, 120, 98, 0.2), transparent 60%),
-    linear-gradient(180deg, #06131d 0%, #08202c 46%, #061924 100%);
+    radial-gradient(1200px 600px at 78% -10%, rgba(31, 111, 120, 0.28), transparent 62%),
+    radial-gradient(900px 520px at 8% 8%, rgba(80, 120, 98, 0.14), transparent 60%),
+    linear-gradient(180deg, #030b14 0%, #061a2a 46%, #04121e 100%);
   overflow: visible;
 }
 
@@ -71,14 +71,14 @@
   top: 0; right: 0; bottom: 0; left: 0;
   opacity: 0.55;
   background-image:
-    radial-gradient(1.6px 1.6px at 12% 18%, #f4ead2, transparent),
-    radial-gradient(1.2px 1.2px at 28% 8%, #d8e8e2, transparent),
-    radial-gradient(1.8px 1.8px at 44% 26%, #f4ead2, transparent),
-    radial-gradient(1.2px 1.2px at 66% 12%, #cfe6df, transparent),
-    radial-gradient(1.6px 1.6px at 78% 30%, #f4ead2, transparent),
-    radial-gradient(1px 1px at 88% 6%, #f4ead2, transparent),
-    radial-gradient(1.4px 1.4px at 6% 44%, #cfe6df, transparent),
-    radial-gradient(1.2px 1.2px at 94% 48%, #f4ead2, transparent);
+    radial-gradient(1.6px 1.6px at 12% 18%, #ffe6a3, transparent),
+    radial-gradient(1.2px 1.2px at 28% 8%, #ffe9b0, transparent),
+    radial-gradient(1.8px 1.8px at 44% 26%, #ffe6a3, transparent),
+    radial-gradient(1.2px 1.2px at 66% 12%, #ffe9b0, transparent),
+    radial-gradient(1.6px 1.6px at 78% 30%, #ffe6a3, transparent),
+    radial-gradient(1px 1px at 88% 6%, #ffe6a3, transparent),
+    radial-gradient(1.4px 1.4px at 6% 44%, #ffe9b0, transparent),
+    radial-gradient(1.2px 1.2px at 94% 48%, #ffe6a3, transparent);
   background-repeat: repeat;
   background-size: 640px 420px;
   -webkit-animation: bd-twinkle 9s ease-in-out infinite alternate;
@@ -95,7 +95,7 @@
   width: 320px;
   height: 320px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, rgba(244, 234, 210, 0.24), rgba(244, 234, 210, 0.06) 42%, transparent 68%);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 230, 163, 0.22), rgba(255, 230, 163, 0.05) 42%, transparent 68%);
 }
 
 .bd-sky__glow {
@@ -193,6 +193,8 @@
 .bd-iconbtn:hover { background: rgba(159, 216, 203, 0.12); border-color: var(--bd-line); }
 .bd-iconbtn--ghost { color: var(--bd-foam); }
 .bd-iconbtn .bd-i { width: 19px; height: 19px; }
+.bd-theme-btn { color: var(--bd-gold-soft); }
+
 .bd-publishbtn { position: relative; }
 .bd-publishbtn__dot {
   position: absolute;
@@ -1755,6 +1757,83 @@
 .bd-design-entry h4 { margin: 0 0 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--bd-gold-soft); }
 .bd-design-entry__view p { margin: 0 0 10px; font-size: 12px; line-height: 1.8; color: rgba(244, 234, 210, 0.75); white-space: pre-wrap; }
 .bd-design-entry__view b { display: inline-block; min-width: 64px; margin-right: 10px; font-weight: 500; color: var(--bd-foam); }
+
+/* ---------- 日间模式：日出 / 黄昏 / 海边夕阳 ---------- */
+.bd-root.theme-day {
+  --bd-night: #1b1230;
+  --bd-deep: #2a1726;
+  --bd-deep2: #3b1d24;
+  --bd-teal: #b85c3c;
+  --bd-teal-soft: #d77a4a;
+  --bd-foam: #f0c08a;
+  --bd-foam-dim: #c99a72;
+  --bd-gold: #f0b45a;
+  --bd-gold-soft: #ffd9a0;
+  --bd-cream: #fff1dc;
+  --bd-paper: #fff0d4;
+  --bd-paper-2: #f6dfbd;
+  --bd-ink: #3b2a22;
+  --bd-ink-soft: #7a5d4d;
+  --bd-line: rgba(255, 200, 150, 0.2);
+  --bd-shadow: 0 18px 44px rgba(40, 12, 8, 0.45);
+}
+.bd-root.theme-day .bd-app {
+  background:
+    radial-gradient(1000px 540px at 82% -12%, rgba(255, 190, 110, 0.55), transparent 62%),
+    radial-gradient(760px 480px at 8% 12%, rgba(255, 110, 90, 0.26), transparent 62%),
+    linear-gradient(180deg, #1b1230 0%, #4a2030 32%, #963f33 54%, #d67b45 68%, #2b4552 100%);
+}
+.bd-root.theme-day .bd-top { background: rgba(27, 18, 40, 0.72); border-bottom-color: rgba(255, 200, 150, 0.22); }
+.bd-root.theme-day .bd-panel,
+.bd-root.theme-day .bd-index,
+.bd-root.theme-day .bd-ledger { background: rgba(43, 22, 28, 0.55); }
+.bd-root.theme-day .bd-searchbox { background: rgba(28, 14, 18, 0.55); border-color: rgba(255, 200, 150, 0.24); }
+.bd-root.theme-day .bd-input {
+  background: rgba(28, 14, 18, 0.6);
+  border-color: rgba(255, 200, 150, 0.24);
+}
+.bd-root.theme-day .bd-input:focus { background: rgba(28, 14, 18, 0.86); border-color: rgba(240, 180, 90, 0.7); }
+.bd-root.theme-day .bd-wiki { background: rgba(28, 14, 18, 0.42); border-color: rgba(255, 200, 150, 0.18); }
+.bd-root.theme-day .bd-modal__panel {
+  background:
+    radial-gradient(600px 240px at 100% 0%, rgba(255, 180, 100, 0.12), transparent 70%),
+    linear-gradient(170deg, #2a1726, #1b1018 70%);
+  border-color: rgba(255, 200, 150, 0.25);
+}
+.bd-root.theme-day .bd-modal__backdrop { background: rgba(18, 8, 10, 0.78); }
+.bd-root.theme-day .bd-sky__stars { opacity: 0; }
+.bd-root.theme-day .bd-sky__moon {
+  top: -100px;
+  right: 2%;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle at 50% 50%, #fff4c8 0%, #ffc46b 20%, rgba(255, 150, 70, 0.4) 44%, transparent 70%);
+  box-shadow: 0 0 120px 40px rgba(255, 160, 80, 0.18);
+}
+.bd-root.theme-day .bd-sky__glow {
+  background: radial-gradient(circle at 50% 50%, rgba(255, 150, 80, 0.38), transparent 68%);
+}
+.bd-root.theme-day .bd-curtain {
+  background:
+    radial-gradient(900px 520px at 50% 36%, rgba(255, 180, 100, 0.3), transparent 66%),
+    linear-gradient(180deg, #1b1230 0%, #4a2030 40%, #b85c3c 68%, #2b4552 100%);
+}
+.bd-root.theme-day .bd-curtain__panel {
+  background:
+    radial-gradient(1.6px 1.6px at 22% 18%, rgba(255, 236, 200, 0.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 68% 34%, rgba(255, 220, 170, 0.35), transparent 60%),
+    radial-gradient(1.8px 1.8px at 42% 62%, rgba(255, 230, 190, 0.4), transparent 60%),
+    linear-gradient(180deg, #5a2a2d 0%, #7a3230 55%, #2b1726 100%);
+}
+.bd-root.theme-day .bd-curtain__valance {
+  background: linear-gradient(180deg, #5a2a2d 0%, #2b1726 70%, transparent 100%);
+}
+.bd-root.theme-day .bd-catbook--all { background: linear-gradient(150deg, #6b3a2e 0%, #43241f 60%, #2b1714 100%); }
+.bd-root.theme-day .bd-catbook--tone0 { background: linear-gradient(150deg, #9a4e32 0%, #6b2f26 55%, #3b1b17 100%); }
+.bd-root.theme-day .bd-catbook--tone1 { background: linear-gradient(150deg, #6b4550 0%, #432a35 55%, #2b1a21 100%); }
+.bd-root.theme-day .bd-catbook--tone2 { background: linear-gradient(150deg, #a86a32 0%, #70411f 55%, #3b2413 100%); }
+.bd-root.theme-day .bd-catbook--tone3 { background: linear-gradient(150deg, #65704a 0%, #3f4a2d 55%, #232a1a 100%); }
+.bd-root.theme-day .bd-jelly { filter: hue-rotate(-45deg) saturate(1.15); }
 
 /* ---------- 启动失败兜底 ---------- */
 .bd-fatal {

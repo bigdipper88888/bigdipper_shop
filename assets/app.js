@@ -1711,6 +1711,8 @@
     upload: icon('<path d="M12 17V5M7 10l5-5 5 5"/><path d="M4 19h16"/>'),
     link: icon('<path d="M10 14a4 4 0 0 0 5.6 0l2.6-2.6a4 4 0 1 0-5.7-5.7L11 7.2"/><path d="M14 10a4 4 0 0 0-5.6 0l-2.6 2.6a4 4 0 1 0 5.7 5.7l1.5-1.5"/>'),
     star: icon('<path d="M12 3.4l2.3 5.4 5.9.5-4.5 3.9 1.4 5.8-5.1-3.1-5.1 3.1 1.4-5.8L4.2 9.3l5.9-.5z"/>'),
+    sun: icon('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.4v2.2M12 19.4v2.2M2.4 12h2.2M19.4 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/>'),
+    moon: icon('<path d="M20 14.4A8 8 0 0 1 9.6 4 7.2 7.2 0 1 0 20 14.4z"/>'),
     wave: icon('<path d="M3 9c2 0 3-2 5.5-2S11 9 13 9s2.5-2 5-2M3 14c2 0 3-2 5.5-2S11 14 13 14s2.5-2 5-2M3 19c2 0 3-2 5.5-2S11 19 13 19s2.5-2 5-2"/>'),
     note: icon('<path d="M5 4h14v12l-4 4H5z"/><path d="M15 20v-4h4M8.5 9h7M8.5 12.6h5"/>'),
     feather: icon('<path d="M20 4c-6.5 0-11 4.5-11 10v4l-4 2"/><path d="M20 4c0 5.5-4.5 10-10 10"/><path d="M9 14l-5-1"/>'),
@@ -1743,6 +1745,7 @@
     '    </nav>',
     '    <div class="bd-top__tools">',
     '      <button class="bd-iconbtn bd-publishbtn" data-act="quick-publish" data-role="publish-btn" title="发布到线上" aria-label="发布到线上" hidden>' + BD.ICON.upload + '<span class="bd-publishbtn__dot" data-role="publish-dot" hidden></span></button>',
+    '      <button class="bd-iconbtn bd-theme-btn" data-act="toggle-theme" data-role="theme-btn" title="切换到日间" aria-label="切换到日间">' + BD.ICON.sun + '</button>',
     '      <button class="bd-iconbtn" data-act="focus-search" title="搜索" aria-label="搜索">' + BD.ICON.search + '</button>',
     '      <button class="bd-iconbtn" data-act="open-settings" title="备份与设置" aria-label="备份与设置">' + BD.ICON.gear + '</button>',
     '    </div>',
@@ -1881,12 +1884,44 @@
   BD.shellHtml = SHELL;
   BD.curtainHtml = CURTAIN;
 
+  var THEME_KEY = 'beidou.theme.v1';
+  BD.getTheme = function () {
+    try {
+      return window.localStorage.getItem(THEME_KEY) === 'day' ? 'day' : 'night';
+    } catch (err) {
+      return 'night';
+    }
+  };
+  BD.applyTheme = function (root, theme) {
+    var next = theme === 'day' ? 'day' : 'night';
+    if (root && root.classList) {
+      root.classList.toggle('theme-day', next === 'day');
+      root.classList.toggle('theme-night', next === 'night');
+      root.setAttribute('data-theme', next);
+    }
+    var btn = root && root.querySelector('[data-role="theme-btn"]');
+    if (btn) {
+      btn.innerHTML = next === 'day' ? BD.ICON.moon : BD.ICON.sun;
+      btn.title = next === 'day' ? '切换到夜间' : '切换到日间';
+      btn.setAttribute('aria-label', btn.title);
+    }
+    return next;
+  };
+  BD.setTheme = function (theme) {
+    var next = BD.applyTheme(BD.root, theme);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch (err) {}
+    return next;
+  };
+
   BD.mountShell = function (root) {
     root.innerHTML = SHELL + CURTAIN;
     var mark = root.querySelector('[data-role="brand-mark"]');
     if (mark) mark.innerHTML = MARK_SVG;
     var constellation = root.querySelector('[data-role="constellation"]');
     if (constellation) constellation.innerHTML = CONSTELLATION;
+    BD.applyTheme(root, BD.getTheme());
     BD.setPage('home', true);
   };
 
@@ -4751,8 +4786,13 @@
     void curtain.offsetWidth;
   });
 
-  BD.on('open-curtain', function () {
-    var curtain = BD.root.querySelector('[data-role="curtain"]');
+  BD.on('toggle-theme', function () {
+    var next = BD.getTheme() === 'day' ? 'night' : 'day';
+    BD.setTheme(next);
+    BD.toast(next === 'day' ? '日间模式' : '夜间模式');
+  });
+
+  BD.on('open-curtain', function () {    var curtain = BD.root.querySelector('[data-role="curtain"]');
     if (!curtain) return;
     curtain.classList.add('is-open');
     BD.getState().ui.coverSeen = true;
