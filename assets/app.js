@@ -1833,10 +1833,6 @@
     if (mark) mark.innerHTML = MARK_SVG;
     var constellation = root.querySelector('[data-role="constellation"]');
     if (constellation) constellation.innerHTML = CONSTELLATION;
-    if (BD.state.ui.coverSeen) {
-      var curtain = root.querySelector('[data-role="curtain"]');
-      if (curtain) curtain.setAttribute('hidden', 'hidden');
-    }
     BD.setPage('home', true);
   };
 
@@ -4745,10 +4741,8 @@
         BD.mountShell(root);
         BD.refresh();
         BD.updatePublishButton();
-        if (!BD.state.ui.coverSeen) {
-          var curtain = root.querySelector('[data-role="curtain"]');
-          if (curtain) curtain.removeAttribute('hidden');
-        }
+        var curtain = root.querySelector('[data-role="curtain"]');
+        if (curtain) curtain.removeAttribute('hidden');
         var openCurtainButton = root.querySelector('[data-act="open-curtain"]');
         if (openCurtainButton && typeof openCurtainButton.focus === 'function') {
           try { openCurtainButton.focus(); } catch (err) {}
