@@ -1767,29 +1767,53 @@
     '</div>'
   ].join('\n');
 
+  var PLANT = '<svg class="bd-window__plant-svg" viewBox="0 0 140 190" aria-hidden="true">' +
+    '<path class="bd-window__stem" d="M70 158C68 120 58 92 44 64"/>' +
+    '<path class="bd-window__leaf" d="M44 64C16 58 4 30 20 12 40 0 58 28 44 64Z"/>' +
+    '<path class="bd-window__leaf" d="M50 96C24 96 10 76 18 56 38 48 54 68 50 96Z"/>' +
+    '<path class="bd-window__leaf" d="M58 126C36 132 18 118 20 98 40 88 58 104 58 126Z"/>' +
+    '<path class="bd-window__stem" d="M74 158C80 126 90 102 106 78"/>' +
+    '<path class="bd-window__leaf" d="M106 78C132 70 142 44 126 26 104 16 90 44 106 78Z"/>' +
+    '<path class="bd-window__leaf" d="M98 110C122 112 136 92 128 72 108 64 92 84 98 110Z"/>' +
+    '<path class="bd-window__pot" d="M44 156h52l-7 30H51z"/>' +
+    '<path class="bd-window__potrim" d="M38 150h64v8H38z"/>' +
+    '</svg>';
+
   var CURTAIN = [
-    '<div class="bd-curtain" data-role="curtain">',
-    '  <div class="bd-curtain__sky" aria-hidden="true">',
-    '    <span class="bd-curtain__star" style="left:12%;top:18%"></span>',
-    '    <span class="bd-curtain__star" style="left:26%;top:9%"></span>',
-    '    <span class="bd-curtain__star" style="left:38%;top:23%"></span>',
-    '    <span class="bd-curtain__star" style="left:72%;top:12%"></span>',
-    '    <span class="bd-curtain__star" style="left:86%;top:26%"></span>',
-    '    <span class="bd-curtain__star" style="left:63%;top:33%"></span>',
-    '    <span class="bd-curtain__star bd-curtain__star--big" style="left:82%;top:8%"></span>',
+    '<div class="bd-curtain bd-window" data-role="curtain">',
+    '  <div class="bd-window__wall" aria-hidden="true"></div>',
+    '  <div class="bd-window__frame">',
+    '    <div class="bd-window__glass">',
+    '      <div class="bd-window__sky" aria-hidden="true"></div>',
+    '      <div class="bd-window__orb" aria-hidden="true"></div>',
+    '      <div class="bd-window__stars" aria-hidden="true">',
+    '        <span class="bd-window__star" style="left:12%;top:18%"></span>',
+    '        <span class="bd-window__star" style="left:26%;top:9%"></span>',
+    '        <span class="bd-window__star" style="left:38%;top:23%"></span>',
+    '        <span class="bd-window__star" style="left:72%;top:12%"></span>',
+    '        <span class="bd-window__star" style="left:86%;top:26%"></span>',
+    '        <span class="bd-window__star bd-window__star--big" style="left:82%;top:8%"></span>',
+    '      </div>',
+    '      <div class="bd-window__sea" aria-hidden="true"></div>',
+    '      <div class="bd-window__sunpath" aria-hidden="true"></div>',
+    '      <div class="bd-window__reflection" aria-hidden="true"></div>',
+    '      <div class="bd-window__mullion bd-window__mullion--v" aria-hidden="true"></div>',
+    '      <div class="bd-window__mullion bd-window__mullion--h" aria-hidden="true"></div>',
+    '      <div class="bd-window__intro">',
+    '        <div class="bd-curtain__constellation" data-role="constellation" aria-hidden="true"></div>',
+    '        <p class="bd-curtain__kicker">EST. 2026 · A SMALL SHOP UNDER THE BIG DIPPER</p>',
+    '        <h1 class="bd-curtain__title">北斗杂货铺</h1>',
+    '        <p class="bd-curtain__lead">这里是北斗杂货铺，<br>和她收录的图鉴。</p>',
+    '        <div class="bd-curtain__ornament" aria-hidden="true"><span></span><b>✦</b><span></span></div>',
+    '        <p class="bd-curtain__sub">标本 · 科普 · 绘画 · 手作</p>',
+    '        <button class="bd-btn bd-btn--gold" data-act="open-curtain">推开窗</button>',
+    '        <button class="bd-curtain__skip" data-act="open-curtain">直接进屋</button>',
+    '      </div>',
+    '    </div>',
     '  </div>',
-    '  <div class="bd-curtain__valance"></div>',
-    '  <div class="bd-curtain__panel bd-curtain__panel--l"></div>',
-    '  <div class="bd-curtain__panel bd-curtain__panel--r"></div>',
-    '  <div class="bd-curtain__intro">',
-    '    <div class="bd-curtain__constellation" data-role="constellation" aria-hidden="true"></div>',
-    '    <p class="bd-curtain__kicker">EST. 2026 · A SMALL SHOP UNDER THE BIG DIPPER</p>',
-    '    <h1 class="bd-curtain__title">北斗杂货铺</h1>',
-    '    <p class="bd-curtain__lead">这里是北斗杂货铺，<br>和她收录的图鉴。</p>',
-    '    <div class="bd-curtain__ornament" aria-hidden="true"><span></span><b>✦</b><span></span></div>',
-    '    <p class="bd-curtain__sub">标本 · 科普 · 绘画 · 手作</p>',
-    '    <button class="bd-btn bd-btn--gold" data-act="open-curtain">拉开帷幕</button>',
-    '    <button class="bd-curtain__skip" data-act="open-curtain">跳过引言</button>',
+    '  <div class="bd-window__sill" aria-hidden="true">',
+    '    <div class="bd-window__plant bd-window__plant--l">' + PLANT + '</div>',
+    '    <div class="bd-window__plant bd-window__plant--r">' + PLANT + '</div>',
     '  </div>',
     '</div>'
   ].join('\n');
