@@ -4043,6 +4043,123 @@
 })(window.Beidou = window.Beidou || {});
 
 
+/* ===== 46-tarot-art.js ===== */
+/* 北斗杂货铺 · 设计室：22 张大阿卡纳的默认线稿牌面
+ * 纯 SVG，不依赖外链；上传了自定义配图时会被替换。
+ */
+(function (BD) {
+  'use strict';
+
+  var motifs = {
+    'major-0': '<circle cx="108" cy="62" r="12" fill="rgba(246,236,205,0.12)"/>' +
+      '<path d="M24 154c14-8 26-20 36-34 6 12 14 22 24 30 12-10 22-18 34-24 10-5 20-2 26 6"/>' +
+      '<path d="M62 112v24M54 120l8 8 12-10"/>' +
+      '<circle cx="62" cy="104" r="7"/>' +
+      '<path d="M62 104l-10-14"/>',
+    'major-1': '<path d="M50 92c8-16 18-16 24 0s16 16 24 0"/>' +
+      '<path d="M36 140h88"/>' +
+      '<path d="M80 50v34"/>' +
+      '<circle cx="80" cy="46" r="4"/>' +
+      '<path d="M50 140l-6 12M110 140l6 12"/>',
+    'major-2': '<path d="M48 64v82M112 64v82"/>' +
+      '<path d="M48 64c10 8 22 10 32 6 10 4 22 2 32-6"/>' +
+      '<path d="M64 118a20 20 0 1 0 32 0"/>' +
+      '<path d="M80 80v24"/>',
+    'major-3': '<circle cx="80" cy="88" r="20"/>' +
+      '<path d="M80 108v34M66 124h28"/>' +
+      '<path d="M54 150c10-10 18-22 24-36M106 150c-10-10-18-22-24-36"/>' +
+      '<path d="M58 66c-8 8-8 20 0 28M102 66c8 8 8 20 0 28"/>',
+    'major-4': '<rect x="52" y="72" width="56" height="64" rx="4"/>' +
+      '<path d="M48 68h64M56 136v14M104 136v14"/>' +
+      '<path d="M60 92c-12-14-24-4-16 10M100 92c12-14 24-4 16 10"/>' +
+      '<path d="M80 92v28M72 108h16"/>',
+    'major-5': '<path d="M80 54v84M64 74h32M68 96h24M72 118h16"/>' +
+      '<path d="M52 148c18-12 38-12 56 0"/>' +
+      '<circle cx="80" cy="46" r="4"/>',
+    'major-6': '<circle cx="66" cy="106" r="20"/>' +
+      '<circle cx="94" cy="106" r="20"/>' +
+      '<path d="M80 56v34M80 78l-12 18M80 78l12 18"/>' +
+      '<path d="M48 150c18-10 46-10 64 0"/>',
+    'major-7': '<rect x="52" y="78" width="56" height="46" rx="4"/>' +
+      '<circle cx="66" cy="136" r="10"/><circle cx="94" cy="136" r="10"/>' +
+      '<path d="M50 78V62M110 78V62M66 62h28"/>' +
+      '<path d="M66 96h28M66 108h28"/>',
+    'major-8': '<path d="M58 96c8-12 16-12 22 0s14 12 22 0"/>' +
+      '<circle cx="80" cy="122" r="20"/>' +
+      '<path d="M62 112c-8-6-12 4-6 10M98 112c8-6 12 4 6 10M60 134c8 14 32 14 40 0"/>',
+    'major-9': '<circle cx="66" cy="92" r="10"/>' +
+      '<path d="M60 92v-8h12v8M66 82v-6"/>' +
+      '<path d="M66 102v46M54 148h24"/>' +
+      '<path d="M94 74l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>',
+    'major-10': '<circle cx="80" cy="105" r="34"/>' +
+      '<circle cx="80" cy="105" r="8"/>' +
+      '<path d="M80 71v68M46 105h68M56 81l48 48M104 81l-48 48"/>',
+    'major-11': '<path d="M80 56v82M60 76h40"/>' +
+      '<path d="M60 76l-14 24h28zM100 76l14 24h-28z"/>' +
+      '<path d="M56 148h48"/>' +
+      '<circle cx="80" cy="64" r="4"/>',
+    'major-12': '<path d="M80 52v20M62 72h36"/>' +
+      '<path d="M62 72l18 34 18-34"/>' +
+      '<path d="M80 106v28M68 120l12 8 12-8"/>' +
+      '<path d="M56 148h48"/>',
+    'major-13': '<path d="M46 148c20-24 26-46 20-66"/>' +
+      '<path d="M66 82c16-10 30-2 34 12 4 14-6 26-20 26-12 0-20-8-20-18"/>' +
+      '<circle cx="94" cy="92" r="3"/><circle cx="102" cy="98" r="3"/>' +
+      '<path d="M74 148h44"/>',
+    'major-14': '<path d="M58 88h20v28H58zM102 88h20v28h-20z"/>' +
+      '<path d="M78 96c12 8 12 20 24 24"/>' +
+      '<path d="M80 70v12M100 70v12"/>' +
+      '<path d="M64 80h8M106 80h8"/>',
+    'major-15': '<path d="M60 76c-10-10-18 0-10 10M100 76c10-10 18 0 10 10"/>' +
+      '<path d="M64 88c0 20 8 34 16 34s16-14 16-34"/>' +
+      '<path d="M68 108c8 6 16 6 24 0"/>' +
+      '<path d="M56 148c16-8 32-8 48 0"/>',
+    'major-16': '<path d="M62 148V84h36v64"/>' +
+      '<path d="M58 84h44M66 84V70h28v14"/>' +
+      '<path d="M92 58l-12 22 10 4-8 18"/>' +
+      '<path d="M50 148h60"/>',
+    'major-17': '<path d="M80 56l6 16 16 6-16 6-6 16-6-16-16-6 16-6z"/>' +
+      '<path d="M56 116l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM104 116l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/>' +
+      '<path d="M48 150c12-6 22-6 32 0s20 6 32 0"/>',
+    'major-18': '<path d="M96 58a36 36 0 1 0 0 72 30 30 0 1 1 0-72z"/>' +
+      '<path d="M56 148c14-12 34-12 48 0"/>' +
+      '<path d="M56 132v16M104 132v16"/>',
+    'major-19': '<circle cx="80" cy="105" r="24"/>' +
+      '<path d="M80 64v12M80 134v12M39 105h12M109 105h12M51 76l9 9M101 125l9 9M109 76l-9 9M60 125l-9 9"/>' +
+      '<path d="M56 150c14-8 34-8 48 0"/>',
+    'major-20': '<path d="M54 132l44-54 8 6-44 54z"/>' +
+      '<path d="M98 78l16-10 6 10-16 10z"/>' +
+      '<path d="M60 104c-10 0-16 8-16 16M60 116c-6 0-10 4-10 8"/>' +
+      '<path d="M56 148h48"/>',
+    'major-21': '<ellipse cx="80" cy="105" rx="34" ry="48"/>' +
+      '<circle cx="80" cy="105" r="18"/>' +
+      '<path d="M80 87v36M62 105h36M68 93l24 24M92 93l-24 24"/>' +
+      '<path d="M56 148h48"/>'
+  };
+
+  function frame(motif) {
+    return '<svg class="bd-tarot-art" viewBox="0 0 160 240" aria-hidden="true">' +
+      '<circle cx="80" cy="105" r="60" fill="rgba(159,216,203,0.045)"/>' +
+      '<g fill="none" stroke="#d8b46a" stroke-opacity="0.2">' +
+      '<circle cx="80" cy="105" r="60"/>' +
+      '<circle cx="80" cy="105" r="53" stroke-dasharray="1 6"/>' +
+      '<path d="M14 14h18M14 14v18M146 14h-18M146 14v18M14 226h18M14 226v-18M146 226h-18M146 226v-18"/>' +
+      '</g>' +
+      '<g fill="#f6eccd" opacity="0.55">' +
+      '<circle cx="30" cy="42" r="1.4"/><circle cx="126" cy="54" r="1.1"/><circle cx="42" cy="196" r="1.2"/>' +
+      '<circle cx="118" cy="184" r="1.5"/><circle cx="80" cy="28" r="1"/>' +
+      '</g>' +
+      '<g stroke="#e2c07c" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">' + motif + '</g>' +
+      '</svg>';
+  }
+
+  BD.TAROT_ART = {};
+  Object.keys(motifs).forEach(function (id) {
+    BD.TAROT_ART[id] = frame(motifs[id]);
+  });
+})(window.Beidou = window.Beidou || {});
+
+
 /* ===== 55-design.js ===== */
 /* 北斗杂货铺 · 设计室：78 张塔罗 + 候选物种记录 */
 (function (BD) {
@@ -4096,10 +4213,12 @@
 
   function cardHtml(card, entry) {
     var photo = entryPhoto(entry);
+    var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
     var filled = !!(entry && (entry.species || entry.reason || photo));
-    return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
+    return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + (art ? ' has-art' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
       '<div class="bd-tarot-card__frame">' +
       (photo ? '<img class="bd-tarot-card__photo" src="' + U.attr(photo) + '" alt="">' : '') +
+      (art ? '<div class="bd-tarot-card__art">' + art + '</div>' : '') +
       '<div class="bd-tarot-card__top"><span class="bd-tarot-card__num">' + U.esc(card.numeral) + '</span><span class="bd-tarot-card__sym">' + U.esc(card.symbol) + '</span></div>' +
       '<div class="bd-tarot-card__center">' +
       '<p class="bd-tarot-card__group">' + U.esc(card.group) + '</p>' +
@@ -4193,6 +4312,7 @@
     var entry = saved[card.id] || {};
     var ro = !!(BD.readOnly && BD.readOnly());
     var photo = entryPhoto(entry);
+    var defaultArt = (!photo && BD.TAROT_ART && BD.TAROT_ART[card.id]) ? BD.TAROT_ART[card.id] : '';
     var filled = !!(entry.species || entry.reason || photo);
 
     var body = [
@@ -4202,12 +4322,17 @@
       '    <div class="bd-design-sheet__title"><p class="bd-kicker">' + U.esc(card.group) + ' · TAROT</p><h3>' + U.esc(card.name) + '</h3><p class="bd-design-sheet__en">' + U.esc(card.en) + '</p></div>',
       '  </div>',
       '  <div class="bd-design-photo">',
-      '    <div class="bd-design-photo__head"><h4>牌面配图</h4><span>' + (ro ? '站长配的图' : '可以上传一张') + '</span></div>',
+      '    <div class="bd-design-photo__head"><h4>牌面配图</h4><span>' + (photo ? '站长上传的图' : (defaultArt ? '默认牌面' : (ro ? '还没有配图' : '可以上传一张'))) + '</span></div>',
       ro
         ? (photo
           ? '<div class="bd-design-photo__view"><img src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + ' 配图"><button class="bd-mini" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button></div>'
-          : '<p class="bd-hint">这张牌还没有配图。</p>')
-        : kit.photoPanelHtml(entry, '给这张牌配一张图：牌面、手稿、参考照片都可以；发布时会一起上传。') +
+          : (defaultArt
+            ? '<div class="bd-design-photo__default">' + defaultArt + '</div>'
+            : '<p class="bd-hint">这张牌还没有配图。</p>'))
+        : (defaultArt
+          ? '<div class="bd-design-photo__default">' + defaultArt + '</div><p class="bd-hint">这是默认牌面；上传后会替换它。</p>'
+          : '') +
+          kit.photoPanelHtml(entry, '给这张牌配一张图：牌面、手稿、参考照片都可以；发布时会一起上传。') +
           (photo ? '<button class="bd-mini bd-design-photo__zoom" data-act="design-photo-open" data-id="' + U.attr(card.id) + '">查看大图</button>' : ''),
       '  </div>',
       '  <div class="bd-meaning-grid">',
