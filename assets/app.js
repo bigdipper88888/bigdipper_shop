@@ -30,6 +30,38 @@
     return BD.config;
   };
 
+  /* IUCN 红色名录与中国野保等级 */
+  BD.IUCN_LEVELS = [
+    { value: '', label: '未评估' },
+    { value: 'EX', label: '灭绝 EX' },
+    { value: 'EW', label: '野外灭绝 EW' },
+    { value: 'CR', label: '极危 CR' },
+    { value: 'EN', label: '濒危 EN' },
+    { value: 'VU', label: '易危 VU' },
+    { value: 'NT', label: '近危 NT' },
+    { value: 'LC', label: '无危 LC' },
+    { value: 'DD', label: '数据缺乏 DD' },
+    { value: 'NE', label: '未评估 NE' }
+  ];
+  BD.PROTECTION_LEVELS = [
+    { value: '', label: '未标注' },
+    { value: '国家一级', label: '国家一级' },
+    { value: '国家二级', label: '国家二级' },
+    { value: '三有', label: '三有保护' },
+    { value: 'CITES I', label: 'CITES 附录 I' },
+    { value: 'CITES II', label: 'CITES 附录 II' },
+    { value: 'CITES III', label: 'CITES 附录 III' },
+    { value: '地方保护', label: '地方保护' },
+    { value: '其他', label: '其他' }
+  ];
+  BD.levelLabel = function (levels, value) {
+    var key = String(value || '').trim();
+    for (var i = 0; i < levels.length; i += 1) {
+      if (levels[i].value === key) return levels[i].label;
+    }
+    return key;
+  };
+
   /* ---------- 基础工具 ---------- */
   var util = {};
 
@@ -494,6 +526,7 @@
       version: 1,
       createdAt: now.toISOString(),
       meta: {},
+      tarot: {},
       specimens: [
         {
           id: util.uid('sp'),
@@ -647,6 +680,7 @@
     });
     next.ui = Object.assign({ lastPage: 'home', coverSeen: false }, next.ui || {});
     next.meta = Object.assign({}, base.meta || {}, next.meta || {});
+    if (!next.tarot || typeof next.tarot !== 'object' || Array.isArray(next.tarot)) next.tarot = {};
     next.version = 1;
     return next;
   }
@@ -1667,6 +1701,7 @@
     download: icon('<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>'),
     image: icon('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.8-4.4 3.4 3 2.6-2.4 4.2 3.8"/>'),
     compass: icon('<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-2 4.4-4.4 2 2-4.4z"/>'),
+    tarot: icon('<rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M12 7.2l1.2 2.8 3 .3-2.2 1.9.7 3-2.7-1.7-2.7 1.7.7-3-2.2-1.9 3-.3z"/>'),
     coin: icon('<circle cx="12" cy="12" r="8"/><path d="M9 9.5h6M9 12h6M12 9.5v6"/>')
   };
 
@@ -1687,6 +1722,7 @@
     '      <button class="bd-nav__item" data-act="page" data-page="specimens"><span class="bd-nav__icon">' + BD.ICON.specimen + '</span>标本馆</button>',
     '      <button class="bd-nav__item" data-act="page" data-page="study"><span class="bd-nav__icon">' + BD.ICON.book + '</span>书房</button>',
     '      <button class="bd-nav__item" data-act="page" data-page="shelf"><span class="bd-nav__icon">' + BD.ICON.shelf + '</span>货架</button>',
+    '      <button class="bd-nav__item" data-act="page" data-page="design"><span class="bd-nav__icon">' + BD.ICON.tarot + '</span>设计室</button>',
     '    </nav>',
     '    <div class="bd-top__tools">',
     '      <button class="bd-iconbtn bd-publishbtn" data-act="quick-publish" data-role="publish-btn" title="发布到线上" aria-label="发布到线上" hidden>' + BD.ICON.upload + '<span class="bd-publishbtn__dot" data-role="publish-dot" hidden></span></button>',
@@ -1699,6 +1735,7 @@
     '    <section class="bd-page" data-view="specimens" aria-label="标本馆"></section>',
     '    <section class="bd-page" data-view="study" aria-label="书房"></section>',
     '    <section class="bd-page" data-view="shelf" aria-label="货架"></section>',
+    '    <section class="bd-page" data-view="design" aria-label="设计室"></section>',
     '    <footer class="bd-foot">',
     '      <span class="bd-foot__line"></span>',
     '      <span>北斗杂货铺 · 记录潮汐、星图与手作</span>',
@@ -1837,7 +1874,7 @@
   };
 
   BD.setPage = function (page, silent) {
-    var names = ['home', 'specimens', 'study', 'shelf'];
+    var names = ['home', 'specimens', 'study', 'shelf', 'design'];
     var next = names.indexOf(page) >= 0 ? page : 'home';
     var app = BD.root && BD.root.querySelector('[data-role="app"]');
     if (!app) return;
@@ -1878,6 +1915,7 @@
     if (page === 'specimens' && BD.renderSpecimens) safeRender(BD.renderSpecimens);
     if (page === 'study' && BD.renderStudy) safeRender(BD.renderStudy);
     if (page === 'shelf' && BD.renderShelf) safeRender(BD.renderShelf);
+    if (page === 'design' && BD.renderDesign) safeRender(BD.renderDesign);
   };
 
   BD.refresh = function () {
@@ -1885,6 +1923,7 @@
     if (BD.renderSpecimens) safeRender(BD.renderSpecimens);
     if (BD.renderStudy) safeRender(BD.renderStudy);
     if (BD.renderShelf) safeRender(BD.renderShelf);
+    if (BD.renderDesign) safeRender(BD.renderDesign);
   };
 
   /* ---------- 共用的小组件 ---------- */
@@ -1909,6 +1948,19 @@
     return list.map(function (tag) {
       return '<span class="bd-tag">' + U.esc(tag) + '</span>';
     }).join('');
+  };
+
+  BD.iucnBadge = function (value) {
+    var code = String(value || '').trim().toUpperCase();
+    if (!code) return '';
+    var label = BD.levelLabel(BD.IUCN_LEVELS, code);
+    return '<span class="bd-badge bd-badge--iucn bd-iucn--' + U.attr(code.toLowerCase()) + '" title="IUCN 红色名录：' + U.attr(label) + '">' + U.esc(label) + '</span>';
+  };
+
+  BD.protectionBadge = function (value) {
+    var key = String(value || '').trim();
+    if (!key) return '';
+    return '<span class="bd-badge bd-badge--protect" title="野保等级">' + U.esc(BD.levelLabel(BD.PROTECTION_LEVELS, key)) + '</span>';
   };
 
   /* 各个板块的分类，做成书架上的书 */
@@ -2003,6 +2055,21 @@
     '<circle cx="482" cy="78" r="16" fill="url(#bd-star-glow)"/>' +
     '</svg>';
 
+  var JELLY = '<svg viewBox="0 0 120 190" aria-hidden="true">' +
+    '<g class="bd-jelly__tentacles" fill="none" stroke="rgba(159,216,203,0.42)" stroke-width="1.3" stroke-linecap="round">' +
+    '<path d="M34 96c-6 18 4 28-2 46-3 10 2 20-2 30"/>' +
+    '<path d="M48 100c-6 20 6 30 0 52-3 10 1 18-2 28"/>' +
+    '<path d="M62 100c-4 22 4 34-1 56-2 10 2 16 0 26"/>' +
+    '<path d="M76 100c5 18-4 30 2 50 3 10-1 18 2 26"/>' +
+    '<path d="M88 96c6 18-2 30 4 46 3 10-1 18 2 28"/>' +
+    '</g>' +
+    '<path class="bd-jelly__bell" d="M60 18c-26 0-44 24-44 52 0 16 18 26 44 26s44-10 44-26c0-28-18-52-44-52z" fill="rgba(159,216,203,0.15)" stroke="rgba(216,180,106,0.4)" stroke-width="1.3"/>' +
+    '<path d="M30 76c9-17 20-27 30-27s21 10 30 27" fill="none" stroke="rgba(244,234,210,0.16)" stroke-width="1"/>' +
+    '<circle cx="49" cy="54" r="2" fill="rgba(244,234,210,0.45)"/>' +
+    '<circle cx="71" cy="54" r="2" fill="rgba(244,234,210,0.45)"/>' +
+    '</svg>';
+
+
   function bookCounts() {
     var st = BD.getState();
     return {
@@ -2095,6 +2162,11 @@
 
     section.innerHTML = [
       '<div class="bd-home">',
+      '  <div class="bd-jellies" aria-hidden="true">',
+      '    <span class="bd-jelly bd-jelly--1">' + JELLY + '</span>',
+      '    <span class="bd-jelly bd-jelly--2">' + JELLY + '</span>',
+      '    <span class="bd-jelly bd-jelly--3">' + JELLY + '</span>',
+      '  </div>',
       syncBanner,
       '  <section class="bd-hero">',
       '    <div class="bd-hero__art" aria-hidden="true">' + BIG_DIPPER + '</div>',
@@ -2191,7 +2263,7 @@
     }
 
     st.specimens.forEach(function (item) {
-      if (!hit(item.name, item.latin, item.category, item.group, item.family, item.habitat, item.features, item.note, item.tags)) return;
+      if (!hit(item.name, item.latin, item.category, item.iucn, item.protection, item.group, item.family, item.habitat, item.features, item.note, item.tags)) return;
       results.push({
         kind: 'specimen', id: item.id, label: '标本',
         title: item.name || '未命名标本',
@@ -2724,8 +2796,16 @@
     if (tag && (item.tags || []).indexOf(tag) < 0) return false;
     if (category && (String(item.category || '').trim() || '未分类') !== category) return false;
     if (!q) return true;
-    var haystack = [item.name, item.latin, item.category, item.group, item.family, item.habitat, item.features, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
+    var haystack = [item.name, item.latin, item.category, item.iucn, item.protection, item.group, item.family, item.habitat, item.features, item.note, (item.tags || []).join(' ')].join(' ').toLowerCase();
     return haystack.indexOf(q.toLowerCase()) >= 0;
+  }
+
+  function levelSelect(field, levels, value) {
+    var current = String(value || '');
+    return '<select class="bd-input" data-field="' + field + '">' +
+      levels.map(function (level) {
+        return '<option value="' + U.attr(level.value) + '"' + (level.value === current ? ' selected' : '') + '>' + U.esc(level.label) + '</option>';
+      }).join('') + '</select>';
   }
 
   BD.renderSpecimens = function () {
@@ -2757,7 +2837,7 @@
         '<h3 class="bd-card__title">' + U.esc(item.name || '未命名标本') + '</h3>' +
         (item.latin ? '<p class="bd-card__latin">' + U.esc(item.latin) + '</p>' : '') +
         '<p class="bd-card__snippet">' + U.esc(U.clampText(item.features || item.note || '还没有写下它的故事。', 62)) + '</p>' +
-        '<div class="bd-card__tags">' + BD.tagHtml(item.tags, 3) + '</div>' +
+        '<div class="bd-card__tags">' + BD.iucnBadge(item.iucn) + BD.protectionBadge(item.protection) + BD.tagHtml(item.tags, 3) + '</div>' +
         '<p class="bd-card__meta"><time>' + U.esc(U.dateLabel(item.date || item.createdAt)) + '</time><span>' + U.esc(U.fromNow(item.updatedAt || item.createdAt)) + '</span></p>' +
         '</div></article>';
     }).join('');
@@ -2819,6 +2899,8 @@
     if (!item) return;
     var fields = [
       BD.fieldHtml('分类', item.category ? U.esc(item.category) : '<span class="bd-muted">未分类</span>'),
+      BD.fieldHtml('IUCN 等级', item.iucn ? BD.iucnBadge(item.iucn) : '<span class="bd-muted">未评估</span>'),
+      BD.fieldHtml('野保等级', item.protection ? BD.protectionBadge(item.protection) : '<span class="bd-muted">未标注</span>'),
       BD.fieldHtml('学名', item.latin ? '<em class="bd-latin">' + U.esc(item.latin) + '</em>' : '<span class="bd-muted">待补</span>'),
       BD.fieldHtml('类群', item.group ? U.esc(item.group) : '<span class="bd-muted">待补</span>'),
       BD.fieldHtml('科', item.family ? U.esc(item.family) : '<span class="bd-muted">待补</span>'),
@@ -2868,7 +2950,7 @@
   function openSpecimenEditor(item) {
     var editing = item || {
       id: '', name: '', latin: '', category: '', group: '', family: '', habitat: '', features: '', note: '',
-      tags: [], date: U.today(), source: '', photoId: ''
+      iucn: '', protection: '', tags: [], date: U.today(), source: '', photoId: ''
     };
     var photoState = { photoId: editing.photoId || '', photoUrl: editing.photoUrl || '', newPhoto: null, cleared: false };
     var catOptions = ['昆虫', '海洋生物', '鸟类', '植物', '真菌', '化石', '其他'];
@@ -2895,6 +2977,10 @@
           '<datalist id="bd-spec-cats">' + catOptions.map(function (c) { return '<option value="' + U.attr(c) + '"></option>'; }).join('') + '</datalist>'),
         kit.field('类群（界门纲）', kit.input('group', editing.group, '刺胞动物门 · 水螅纲')),
         kit.field('科', kit.input('family', editing.family, '棒螅水母科')),
+        '    </div>',
+        '    <div class="bd-form bd-form--two">',
+        kit.field('IUCN 红色名录', levelSelect('iucn', BD.IUCN_LEVELS, editing.iucn)),
+        kit.field('野保等级', levelSelect('protection', BD.PROTECTION_LEVELS, editing.protection)),
         '    </div>',
         kit.field('栖息地', kit.textarea('habitat', editing.habitat, 2, '在哪里遇见它？潮间带、浅海、林下……')),
         kit.field('形态与特征', kit.textarea('features', editing.features, 4, '外形、颜色、习性，任何你注意到的细节')),
@@ -2985,6 +3071,8 @@
       name: name,
       latin: kit.read(root, 'latin'),
       category: kit.read(root, 'category'),
+      iucn: kit.read(root, 'iucn'),
+      protection: kit.read(root, 'protection'),
       group: kit.read(root, 'group'),
       family: kit.read(root, 'family'),
       habitat: kit.read(root, 'habitat'),
@@ -3788,6 +3876,369 @@
 })(window.Beidou = window.Beidou || {});
 
 
+/* ===== 45-tarot-data.js ===== */
+/* 北斗杂货铺 · 设计室：78 张塔罗牌与正逆位含义
+ * 含义偏「设计 / 选物种 / 做周边」的用法，不是占卜预测。
+ */
+(function (BD) {
+  'use strict';
+
+  var majors = [
+    ['愚者', 'The Fool', '新的开始、好奇心、轻装出发。适合选一个还没被系列定义的物种做开篇，先做第一版再修正。', '鲁莽、准备不足、逃避责任。提醒先补足资料、确认栖息地与保护级别，再定稿。'],
+    ['魔术师', 'The Magician', '资源齐备、把想法变成作品、沟通与技巧。适合把已有的照片、笔记和材料重新组合成一件新东西。', '空谈、工具用错、夸大其词。小心「概念很响、落地很弱」，先做小样验证。'],
+    ['女祭司', 'The High Priestess', '直觉、隐秘知识、耐心观察。适合从夜间、月光、深海的物种里找安静的灵感。', '忽略直觉、信息不透明、闭门造车。需要回到资料与现场，不要只凭想象。'],
+    ['皇后', 'The Empress', '丰盛、滋养、自然之美、母性。适合做有触感、有繁殖与照料意象的物种或周边。', '过度保护、依赖、创造力枯竭。先照顾自己，再谈系列扩张。'],
+    ['皇帝', 'The Emperor', '秩序、权威、规则、保护。适合做有结构感的系列：分类、编号、图鉴式排版。', '僵化、控制欲、权力滥用。警惕把「保护」做成「占有」。'],
+    ['教皇', 'The Hierophant', '传统、师承、知识体系、仪式感。适合做科普向、博物馆感、带注释的档案。', '教条、盲从、打破常规。可以质疑旧分类，但要给出依据。'],
+    ['恋人', 'The Lovers', '选择、联结、价值观一致、共生。适合做一对共生物种，或「物种 × 材料」的组合。', '犹豫、错配、关系失衡。不要为了凑对而硬配。'],
+    ['战车', 'The Chariot', '意志、推进、克服阻力、方向明确。适合做一个有速度感、迁徙感或机械感的系列。', '失控、内耗、目标分散。一次只推一个方向。'],
+    ['力量', 'The Strength', '温柔的勇气、耐心驯服、内在力量。适合做「看起来危险、其实温和」的物种，反差是重点。', '自我怀疑、压抑、用力过猛。不要把力量做成攻击性。'],
+    ['隐士', 'The Hermit', '独处、内省、寻找真相、慢工。适合做少见、夜行、穴居或深海的物种。', '孤立、固执、逃避人群。资料要交叉验证，别困在单一来源。'],
+    ['命运之轮', 'Wheel of Fortune', '周期、转机、顺势而为。适合做潮汐、迁徙、季节、生命周期主题。', '停滞、重复旧模式、时机未到。先把旧系列收尾。'],
+    ['正义', 'The Justice', '公平、权衡、因果、清晰的判断。适合做保护级别、贸易管制、伦理议题的科普。', '偏见、失衡、逃避责任。标注来源，别把观点写成事实。'],
+    ['倒吊人', 'The Hanged Man', '暂停、换视角、牺牲与等待。适合做倒挂、倒立、反常识姿态的物种或构图。', '无谓牺牲、拖延、卡住。暂停可以，但要有截止日。'],
+    ['死神', 'The Death', '结束与蜕变、断舍离、重生。适合做蜕皮、羽化、变态发育、腐殖质生态。', '抗拒改变、拖泥带水、旧事未了。该下架的旧款就下架。'],
+    ['节制', 'The Temperance', '平衡、调和、节奏、耐心。适合做两种材质、两种颜色、两种物种之间的过渡。', '过度、失衡、急躁。配方要减，不要一直加。'],
+    ['恶魔', 'The Devil', '欲望、束缚、执念、阴影。适合做寄生、共生、食虫、诱捕这类有张力的主题。', '松绑、看清诱惑、走出依赖。别把猎奇当成唯一的卖点。'],
+    ['塔', 'The Tower', '突变、崩塌、真相冲击、重建。适合做极端环境、灾难、灭绝与警示主题。', '延缓的危机、恐惧改变、余震。先把结构性问题解决，再谈美学。'],
+    ['星星', 'The Star', '希望、疗愈、指引、长期主义。适合做夜空、发光生物、北斗七星与方向感。', '失望、迷失、信心不足。回到最初为什么想做这个系列。'],
+    ['月亮', 'The Moon', '潜意识、幻象、不确定、直觉。适合做夜行、拟态、迷雾、潮间带的暧昧地带。', '迷雾散去、真相浮现、焦虑缓解。模糊可以，但别误导。'],
+    ['太阳', 'The Sun', '清晰、成功、生命力、公开。适合做明亮、昼行、高饱和、适合分享的物种。', '过度乐观、延迟的成功、光芒被遮。别急着庆祝，先把细节补齐。'],
+    ['审判', 'The Judgement', '觉醒、召唤、复盘、重新出发。适合做「重新分类」「旧档案翻新」的项目。', '自我怀疑、逃避审视、旧账未清。先把旧资料整理干净。'],
+    ['世界', 'The World', '完成、整合、圆满、走向更大的舞台。适合做一整套图鉴的收官、礼盒或年表。', '未竟、缺一环、迟迟不交卷。找出最后那块拼图。']
+  ];
+
+  var suits = [
+    {
+      key: 'wands', name: '权杖', en: 'Wands', symbol: '✦',
+      cards: [
+        ['王牌', 'Ace', '灵感火种、启动、行动力。适合做系列的第一件样品。', '延迟、动力不足、方向未明。'],
+        ['二', 'Two', '规划、选择路径、远见。适合做两张卡、两条路线。', '犹豫、计划落空、害怕未知。'],
+        ['三', 'Three', '扩展、合作、初见成果。适合做联名或三种物种的组合。', '扩张过快、协作不顺、目光短浅。'],
+        ['四', 'Four', '庆祝、稳定、阶段成果。适合做小批量的第一季。', '虚假繁荣、根基不稳、延迟庆祝。'],
+        ['五', 'Five', '竞争、摩擦、练习。适合做对比强烈的物种。', '内耗、回避冲突、无序竞争。'],
+        ['六', 'Six', '胜利、认可、公开亮相。适合做主打款、封面款。', '骄傲、认可不足、名不副实。'],
+        ['七', 'Seven', '防守、坚持立场、抗压。适合做有刺、有壳、有防御的物种。', '疲于应付、孤立、放弃阵地。'],
+        ['八', 'Eight', '快速推进、消息、行动。适合做轻量、快速迭代的小物。', '延误、混乱、急躁出错。'],
+        ['九', 'Nine', '韧性、最后防线、警惕。适合做「伤痕感」「幸存者」叙事。', '疲惫、偏执、过度防御。'],
+        ['十', 'Ten', '重担、责任、收尾。适合做大型、复杂、需要长期投入的项目。', '卸下负担、逃避责任、过劳。'],
+        ['侍从', 'Page', '好奇、尝试、学徒。适合做实验性的小卡。', '三分钟热度、幼稚、消息不实。'],
+        ['骑士', 'Knight', '热情行动、冒险、冲锋。适合做动态、速度、迁徙主题。', '冲动、半途而废、方向摇摆。'],
+        ['王后', 'Queen', '自信、感染力、掌控。适合做主理人气质强烈的款。', '嫉妒、控制、精力透支。'],
+        ['国王', 'King', '愿景、领导、创业。适合做整个系列的旗舰。', '独断、好大喜功、失去方向。']
+      ]
+    },
+    {
+      key: 'cups', name: '圣杯', en: 'Cups', symbol: '☽',
+      cards: [
+        ['王牌', 'Ace', '新情感、共情、灵感之杯。适合做温柔、治愈的入门款。', '情感堵塞、空虚、错过。'],
+        ['二', 'Two', '联结、伙伴、互相吸引。适合做一对共生或伴侣物种。', '失衡、误解、分离。'],
+        ['三', 'Three', '友谊、庆祝、社群。适合做三人组、三件套。', '圈子消耗、八卦、孤独。'],
+        ['四', 'Four', '倦怠、错过的机会、内省。适合做低调、灰调、被忽略的物种。', '重新看见、走出停滞、接受。'],
+        ['五', 'Five', '失落、遗憾、哀悼。适合做灭绝、消失、遗骸主题。', '接受、疗愈、走出阴影。'],
+        ['六', 'Six', '怀旧、童年、旧关系。适合做复古图鉴、旧纸质感。', '困在过去、理想化、放不下。'],
+        ['七', 'Seven', '选择太多、幻想、诱惑。适合做拟态、诱惑、多形态物种。', '看清现实、聚焦、决定。'],
+        ['八', 'Eight', '离开、寻找更深意义。适合做迁徙、离巢、深海下潜。', '害怕离开、反复、停滞。'],
+        ['九', 'Nine', '满足、愿望达成、享受。适合做「看一眼就开心」的周边。', '贪心、虚假满足、过度。'],
+        ['十', 'Ten', '圆满、家庭、归属。适合做家族、巢穴、群体主题。', '关系破裂、理想家庭幻象、疏离。'],
+        ['侍从', 'Page', '敏感、灵感、讯息。适合做小尺寸、轻叙事的卡片。', '情绪化、逃避、幼稚。'],
+        ['骑士', 'Knight', '浪漫、追随心意、邀请。适合做礼物感、仪式感强的款。', '不切实际、情绪绑架、逃避承诺。'],
+        ['王后', 'Queen', '温柔、共情、直觉。适合做触感柔软、颜色温润的材质。', '过度付出、情绪依赖、边界模糊。'],
+        ['国王', 'King', '情绪成熟、包容、外交。适合做跨物种、跨文化的叙事。', '冷漠、操控、情绪压抑。']
+      ]
+    },
+    {
+      key: 'swords', name: '宝剑', en: 'Swords', symbol: '⚔',
+      cards: [
+        ['王牌', 'Ace', '清晰、真相、决断。适合做一条锋利、极简的产品线。', '混乱、误判、言语伤人。'],
+        ['二', 'Two', '僵局、权衡、回避选择。适合做左右对称、对峙构图。', '打破僵局、信息浮现、被迫决定。'],
+        ['三', 'Three', '心痛、分离、尖锐真相。适合做刺、针、断裂、伤口意象。', '修复、释怀、伤口愈合。'],
+        ['四', 'Four', '休息、恢复、暂停。适合做休眠、冬眠、静止的物种。', '焦虑、失眠、无法停下。'],
+        ['五', 'Five', '冲突、胜负、代价。适合做竞争、领地、打斗主题。', '和解、止损、放下输赢。'],
+        ['六', 'Six', '过渡、离开风暴、理性。适合做渡水、迁飞、过渡带。', '停滞、旧问题跟随、逃避。'],
+        ['七', 'Seven', '策略、隐瞒、独自行动。适合做伪装、潜伏、拟态。', '真相暴露、坦白、计划败露。'],
+        ['八', 'Eight', '自我限制、恐惧、困住。适合做笼、网、缠绕的视觉。', '松绑、看清选择、走出。'],
+        ['九', 'Nine', '焦虑、噩梦、过度思虑。适合做夜间、深水、压迫感。', '缓解、寻求帮助、天亮。'],
+        ['十', 'Ten', '结束、谷底、放下。适合做终章、遗骸、沉积。', '触底反弹、拒绝结束、余痛。'],
+        ['侍从', 'Page', '好奇、观察、学习。适合做观察笔记式的小卡。', '多疑、八卦、信息不全。'],
+        ['骑士', 'Knight', '直接、快速、辩论。适合做高对比、强攻击性的设计。', '鲁莽、攻击性、口无遮拦。'],
+        ['王后', 'Queen', '理性、独立、洞察。适合做冷静、克制、博物馆感。', '冷酷、苛责、过度防御。'],
+        ['国王', 'King', '逻辑、权威、判断。适合做分类学、检索表、硬核科普。', '专制、诡辩、滥用理性。']
+      ]
+    },
+    {
+      key: 'pentacles', name: '星币', en: 'Pentacles', symbol: '◈',
+      cards: [
+        ['王牌', 'Ace', '新资源、机会、种子。适合做第一件可以卖成钱的小物。', '机会流失、资源不足、贪多。'],
+        ['二', 'Two', '平衡、多任务、灵活。适合做可切换、可组合的款式。', '失衡、拖延、顾此失彼。'],
+        ['三', 'Three', '协作、技艺、初步成果。适合找手作/印刷/雕刻合作。', '配合不佳、质量不稳、返工。'],
+        ['四', 'Four', '保守、积累、控制。适合做收纳、盒、巢、护壳。', '放手、过度囤积、恐惧失去。'],
+        ['五', 'Five', '匮乏、困顿、被排除。适合做边缘物种、入侵物种叙事。', '转机、援助、走出困境。'],
+        ['六', 'Six', '给予、接受、公平交换。适合做赠品、交换、公益联名。', '施舍关系、不对等、债务。'],
+        ['七', 'Seven', '耐心、评估、长期投入。适合做需要时间养成的系列。', '急躁、回报不明、放弃。'],
+        ['八', 'Eight', '精进、练习、专注。适合做工艺复杂、需要打样的款。', '重复、完美主义、缺乏进步。'],
+        ['九', 'Nine', '自足、享受成果、独立。适合做单人工作室气质。', '过度工作、孤独、炫耀。'],
+        ['十', 'Ten', '传承、家族、长期积累。适合做年表、图鉴、收藏盒。', '财务纠纷、短视、根基不稳。'],
+        ['侍从', 'Page', '学习、务实、新技能。适合做入门款、小尺寸。', '拖延、眼高手低、计划不实。'],
+        ['骑士', 'Knight', '稳健、可靠、按部就班。适合做耐用品、日常物。', '保守、无趣、停滞。'],
+        ['王后', 'Queen', '务实、照料、资源管理。适合做收纳、护理、保养类。', '过度操心、物质焦虑、忽视自己。'],
+        ['国王', 'King', '成功、稳定、长期主义。适合做旗舰、收藏级、限量款。', '固执、贪婪、物质至上。']
+      ]
+    }
+  ];
+
+  var romans = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI'];
+  var deck = [];
+
+  majors.forEach(function (item, index) {
+    deck.push({
+      id: 'major-' + index,
+      name: item[0],
+      en: item[1],
+      group: '大阿卡纳',
+      suit: '',
+      symbol: '✧',
+      numeral: romans[index],
+      upright: item[2],
+      reversed: item[3],
+      order: index
+    });
+  });
+
+  suits.forEach(function (suit, suitIndex) {
+    suit.cards.forEach(function (card, index) {
+      deck.push({
+        id: suit.key + '-' + (index + 1),
+        name: suit.name + card[0],
+        en: card[1] + ' of ' + suit.en,
+        group: suit.name,
+        suit: suit.name,
+        symbol: suit.symbol,
+        numeral: card[0],
+        upright: card[2],
+        reversed: card[3],
+        order: 22 + suitIndex * 14 + index
+      });
+    });
+  });
+
+  BD.TAROT = deck;
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 55-design.js ===== */
+/* 北斗杂货铺 · 设计室：78 张塔罗 + 候选物种记录 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var filterState = { q: '', group: '' };
+  var GROUPS = ['大阿卡纳', '权杖', '圣杯', '宝剑', '星币'];
+
+  function entries() {
+    var st = BD.getState();
+    if (!st.tarot || typeof st.tarot !== 'object' || Array.isArray(st.tarot)) st.tarot = {};
+    return st.tarot;
+  }
+
+  function cardById(id) {
+    var deck = BD.TAROT || [];
+    for (var i = 0; i < deck.length; i += 1) {
+      if (deck[i].id === id) return deck[i];
+    }
+    return null;
+  }
+
+  function filledCount(list, saved) {
+    var n = 0;
+    list.forEach(function (card) {
+      var entry = saved[card.id];
+      if (entry && (entry.species || entry.reason)) n += 1;
+    });
+    return n;
+  }
+
+  function matches(card, entry, q, group) {
+    if (group && card.group !== group) return false;
+    if (!q) return true;
+    var haystack = [card.name, card.en, card.group, card.upright, card.reversed, entry && entry.species, entry && entry.reason].join(' ').toLowerCase();
+    return haystack.indexOf(String(q).toLowerCase()) >= 0;
+  }
+
+  function suitClass(card) {
+    if (!card.suit) return 'bd-tarot-card--major';
+    return 'bd-tarot-card--' + String(card.id).split('-')[0];
+  }
+
+  function cardHtml(card, entry) {
+    var filled = !!(entry && (entry.species || entry.reason));
+    return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
+      '<div class="bd-tarot-card__frame">' +
+      '<div class="bd-tarot-card__top"><span class="bd-tarot-card__num">' + U.esc(card.numeral) + '</span><span class="bd-tarot-card__sym">' + U.esc(card.symbol) + '</span></div>' +
+      '<div class="bd-tarot-card__center">' +
+      '<p class="bd-tarot-card__group">' + U.esc(card.group) + '</p>' +
+      '<h3>' + U.esc(card.name) + '</h3>' +
+      '<p class="bd-tarot-card__en">' + U.esc(card.en) + '</p>' +
+      '</div>' +
+      '<div class="bd-tarot-card__foot">' +
+      (filled
+        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(entry.species || '已填写', 16)) + '</span>'
+        : '<span class="bd-tarot-card__empty">待填写</span>') +
+      '</div>' +
+      '</div></article>';
+  }
+
+  BD.renderDesign = function () {
+    var section = BD.root && BD.root.querySelector('[data-view="design"]');
+    if (!section) return;
+    var deck = BD.TAROT || [];
+    var saved = entries();
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var list = deck.filter(function (card) {
+      return matches(card, saved[card.id], filterState.q, filterState.group);
+    });
+    var filled = filledCount(deck, saved);
+
+    var chips = ['<button class="bd-chip' + (filterState.group ? '' : ' is-on') + '" data-act="design-group" data-group="">全部<span>' + deck.length + '</span></button>'];
+    GROUPS.forEach(function (group) {
+      var count = deck.filter(function (card) { return card.group === group; }).length;
+      chips.push('<button class="bd-chip' + (filterState.group === group ? ' is-on' : '') + '" data-act="design-group" data-group="' + U.attr(group) + '">' + U.esc(group) + '<span>' + count + '</span></button>');
+    });
+
+    var cards = list.map(function (card) {
+      return cardHtml(card, saved[card.id]);
+    }).join('');
+
+    section.innerHTML = [
+      '<div class="bd-section bd-design">',
+      '  <header class="bd-section__head">',
+      '    <div class="bd-section__intro">',
+      '      <p class="bd-kicker"><span></span>DESIGN ROOM · TAROT<span></span></p>',
+      '      <h1 class="bd-page-title">设计室<span class="bd-page-title__count">78</span></h1>',
+      '      <p class="bd-page-desc">78 张塔罗，每张都有正位与逆位两条设计提示。选一张，写下你想到的候选物种和理由；它们会成为下一件作品、下一份标本，或下一个系列的起点。</p>',
+      '    </div>',
+      '    <button class="bd-btn bd-btn--gold" data-act="design-random">' + BD.ICON.star + '随机抽一张</button>',
+      '  </header>',
+      '  <div class="bd-design__stats">',
+      '    <div class="bd-design__meter"><span>已填写</span><b>' + filled + '</b><i>/ ' + deck.length + '</i></div>',
+      '    <p class="bd-hint">' + (ro ? '这里是站长用塔罗做的设计推演；可以点开看每张牌的含义与已选物种。' : '点开任意一张牌，填入候选物种与原因；保存后会自动进入发布数据。') + '</p>',
+      '  </div>',
+      '  <div class="bd-toolbar">',
+      '    <div class="bd-search-inline">',
+      '      <span class="bd-searchbox__icon">' + BD.ICON.search + '</span>',
+      '      <input class="bd-input" data-role="design-filter" value="' + U.attr(filterState.q) + '" placeholder="按牌名、含义或候选物种查找…" aria-label="筛选塔罗">',
+      '    </div>',
+      '    <div class="bd-chips">' + chips.join('') + '</div>',
+      '  </div>',
+      '  <div class="bd-tarot-grid">',
+      cards || BD.emptyHtml('没有找到牌', '换一个关键词，或点「全部」看整套 78 张。', '', ''),
+      '  </div>',
+      '</div>'
+    ].join('\n');
+  };
+
+  BD.filterDesign = function (value) {
+    filterState.q = String(value || '');
+    BD.renderDesign();
+    var input = BD.root.querySelector('[data-role="design-filter"]');
+    if (input && input.value !== filterState.q) input.value = filterState.q;
+  };
+
+  BD.on('design-group', function (el) {
+    filterState.group = el.getAttribute('data-group') || '';
+    BD.renderDesign();
+  });
+
+  BD.on('design-random', function () {
+    var deck = BD.TAROT || [];
+    if (!deck.length) return;
+    var card = deck[Math.floor(Math.random() * deck.length)];
+    BD.openDesignCard(card.id);
+  });
+
+  BD.on('design-open', function (el) {
+    BD.openDesignCard(el.getAttribute('data-id'));
+  });
+
+  BD.openDesignCard = function (id) {
+    var card = cardById(id);
+    if (!card) return;
+    var saved = entries();
+    var entry = saved[card.id] || {};
+    var ro = !!(BD.readOnly && BD.readOnly());
+    var filled = !!(entry.species || entry.reason);
+
+    var body = [
+      '<div class="bd-design-sheet ' + suitClass(card) + '">',
+      '  <div class="bd-design-sheet__hero">',
+      '    <div class="bd-design-sheet__mark"><span>' + U.esc(card.numeral) + '</span><b>' + U.esc(card.symbol) + '</b><i>' + U.esc(card.group) + '</i></div>',
+      '    <div class="bd-design-sheet__title"><p class="bd-kicker">' + U.esc(card.group) + ' · TAROT</p><h3>' + U.esc(card.name) + '</h3><p class="bd-design-sheet__en">' + U.esc(card.en) + '</p></div>',
+      '  </div>',
+      '  <div class="bd-meaning-grid">',
+      '    <section class="bd-meaning bd-meaning--up"><h4><span>正位</span> UPRIGHT</h4><p>' + U.esc(card.upright) + '</p></section>',
+      '    <section class="bd-meaning bd-meaning--rev"><h4><span>逆位</span> REVERSED</h4><p>' + U.esc(card.reversed) + '</p></section>',
+      '  </div>',
+      '  <div class="bd-design-entry">',
+      '    <h4>我的候选物种与原因</h4>',
+      ro
+        ? (filled
+          ? '<div class="bd-design-entry__view"><p><b>候选物种</b>' + U.esc(entry.species || '—') + '</p><p><b>原因</b>' + U.esc(entry.reason || '—') + '</p></div>'
+          : '<p class="bd-hint">站长还没有为这张牌填写候选物种。</p>')
+        : '<label class="bd-field-label">候选物种<input class="bd-input" data-field="design-species" value="' + U.attr(entry.species || '') + '" placeholder="例如：中华虎凤蝶 / 灯塔水母 / 某种苔藓"></label>' +
+          '<label class="bd-field-label">为什么是它 / 设计想法<textarea class="bd-input bd-textarea" rows="6" data-field="design-reason" placeholder="牌面让你想到什么？它和这个物种的形态、习性、保护处境有什么呼应？">' + U.esc(entry.reason || '') + '</textarea></label>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    var footer = '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>';
+    if (!ro) {
+      if (filled) footer = '<button class="bd-btn bd-btn--danger-ghost" data-act="design-clear" data-id="' + U.attr(card.id) + '">' + BD.ICON.trash + '清空</button><span class="bd-spacer"></span>' + footer;
+      footer += '<button class="bd-btn bd-btn--gold" data-act="design-save" data-id="' + U.attr(card.id) + '">' + BD.ICON.check + '保存这一张</button>';
+    }
+
+    BD.modal.open({
+      title: card.name,
+      kicker: 'TAROT · ' + card.group,
+      size: 'wide',
+      body: body,
+      footer: footer
+    });
+  };
+
+  BD.on('design-save', function (el) {
+    var id = el.getAttribute('data-id');
+    var root = BD.modalRoot();
+    if (!root) return;
+    var species = (root.querySelector('[data-field="design-species"]').value || '').trim();
+    var reason = (root.querySelector('[data-field="design-reason"]').value || '').trim();
+    var saved = entries();
+    if (!species && !reason) {
+      delete saved[id];
+    } else {
+      saved[id] = { species: species, reason: reason, updatedAt: new Date().toISOString() };
+    }
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderDesign();
+    BD.toast(species || reason ? '已记下这张牌的候选' : '已清空');
+  });
+
+  BD.on('design-clear', function (el) {
+    var id = el.getAttribute('data-id');
+    var saved = entries();
+    if (!saved[id]) return;
+    if (!window.confirm('清空这张牌的候选物种和原因？')) return;
+    delete saved[id];
+    BD.markChanged();
+    BD.saveState();
+    BD.modal.close();
+    BD.renderDesign();
+    BD.toast('已清空');
+  });
+})(window.Beidou = window.Beidou || {});
+
+
 /* ===== 60-app.js ===== */
 /* 北斗杂货铺 · 设置、备份、挂载 */
 (function (BD) {
@@ -4097,9 +4548,9 @@
     curtain.classList.add('is-open');
     BD.getState().ui.coverSeen = true;
     BD.saveState();
-    var delay = 1500;
+    var delay = 1600;
     try {
-      if (window.matchMedia && window.matchMedia('(max-width: 820px)').matches) delay = 1000;
+      if (window.matchMedia && window.matchMedia('(max-width: 820px)').matches) delay = 1250;
     } catch (err) {}
     setTimeout(function () {
       if (curtain.classList.contains('is-open')) curtain.setAttribute('hidden', 'hidden');

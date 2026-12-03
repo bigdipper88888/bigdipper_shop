@@ -359,8 +359,69 @@
   letter-spacing: 0.04em;
 }
 
+/* IUCN / 野保等级标识 */
+.bd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  margin: 0 6px 6px 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.bd-badge--protect { color: #f0d9a8; border-color: rgba(216, 180, 106, 0.45); background: rgba(216, 180, 106, 0.12); }
+.bd-iucn--ex, .bd-iucn--ew { color: #d9b8ff; border-color: rgba(180, 130, 230, 0.45); background: rgba(120, 80, 170, 0.22); }
+.bd-iucn--cr { color: #ff9b8f; border-color: rgba(255, 90, 70, 0.5); background: rgba(180, 40, 30, 0.28); }
+.bd-iucn--en { color: #ffb27a; border-color: rgba(240, 140, 70, 0.5); background: rgba(170, 80, 30, 0.26); }
+.bd-iucn--vu { color: #f2cf7a; border-color: rgba(216, 180, 106, 0.5); background: rgba(160, 120, 30, 0.24); }
+.bd-iucn--nt { color: #e8df9a; border-color: rgba(200, 190, 90, 0.45); background: rgba(130, 120, 30, 0.2); }
+.bd-iucn--lc { color: #9fe0b6; border-color: rgba(90, 200, 140, 0.45); background: rgba(30, 110, 70, 0.22); }
+.bd-iucn--dd, .bd-iucn--ne { color: #b9c6c6; border-color: rgba(150, 170, 170, 0.4); background: rgba(80, 100, 100, 0.2); }
+
+
 /* ---------- 主页 ---------- */
-.bd-home { max-width: 1180px; margin: 0 auto; }
+.bd-home { position: relative; max-width: 1180px; margin: 0 auto; }
+.bd-home > *:not(.bd-jellies) { position: relative; z-index: 1; }
+.bd-jellies { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.bd-jelly {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100px;
+  opacity: 0.48;
+  animation: bd-jelly-drift 36s linear infinite;
+  will-change: transform;
+}
+.bd-jelly svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  animation: bd-jelly-pulse 4.6s ease-in-out infinite;
+  transform-origin: 50% 60%;
+  filter: drop-shadow(0 0 18px rgba(159, 216, 203, 0.22));
+}
+.bd-jelly__tentacles { animation: bd-jelly-tentacle 3.6s ease-in-out infinite alternate; transform-origin: 60px 96px; }
+.bd-jelly--1 { top: 7%; width: 104px; animation-duration: 36s; animation-delay: -8s; opacity: 0.5; }
+.bd-jelly--2 { top: 32%; width: 148px; animation-duration: 48s; animation-delay: -26s; opacity: 0.32; }
+.bd-jelly--3 { top: 62%; width: 74px; animation-duration: 30s; animation-delay: -16s; opacity: 0.42; }
+@keyframes bd-jelly-drift {
+  from { transform: translate3d(-24vw, 0, 0); }
+  50% { transform: translate3d(48vw, -2vh, 0); }
+  to { transform: translate3d(124vw, 0, 0); }
+}
+@keyframes bd-jelly-pulse {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  50% { transform: scale(1.05, 0.94) translateY(-5px); }
+}
+@keyframes bd-jelly-tentacle {
+  from { transform: rotate(-2deg); }
+  to { transform: rotate(2deg); }
+}
 
 .bd-hero {
   position: relative;
@@ -1535,6 +1596,124 @@
 .bd-curtain.is-open .bd-curtain__panel--r { -webkit-transform: translateX(104%); transform: translateX(104%); }
 .bd-curtain.is-open .bd-curtain__intro { opacity: 0; -webkit-transform: translate(-50%, -54%); transform: translate(-50%, -54%); }
 
+/* ---------- 设计室 · 塔罗 ---------- */
+.bd-design__stats { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 0 0 18px; }
+.bd-design__meter {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--bd-line);
+  border-radius: 8px;
+  background: rgba(6, 19, 29, 0.5);
+}
+.bd-design__meter span { font-size: 10px; letter-spacing: 0.12em; color: rgba(159, 216, 203, 0.6); }
+.bd-design__meter b { font-family: "Songti SC", "STSong", serif; font-size: 22px; font-weight: 600; color: var(--bd-gold-soft); }
+.bd-design__meter i { font-style: normal; font-size: 10px; color: rgba(244, 234, 210, 0.4); }
+.bd-design__stats .bd-hint { margin: 0; flex: 1; min-width: 220px; }
+
+.bd-tarot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-gap: 14px; }
+.bd-tarot-card {
+  --tarot-accent: #d8b46a;
+  position: relative;
+  aspect-ratio: 2 / 3.25;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid rgba(216, 180, 106, 0.28);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(216, 180, 106, 0.12), transparent 60%),
+    linear-gradient(160deg, #12313a 0%, #0a1f29 55%, #07151d 100%);
+  box-shadow: 0 10px 22px rgba(2, 9, 14, 0.35);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.bd-tarot-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 20% 18%, rgba(244, 234, 210, 0.55), transparent 100%),
+    radial-gradient(1px 1px at 76% 30%, rgba(244, 234, 210, 0.4), transparent 100%),
+    radial-gradient(1px 1px at 36% 72%, rgba(244, 234, 210, 0.35), transparent 100%),
+    radial-gradient(1px 1px at 86% 80%, rgba(244, 234, 210, 0.3), transparent 100%);
+  opacity: 0.7;
+}
+.bd-tarot-card__frame {
+  position: absolute;
+  inset: 6px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  border: 1px solid rgba(244, 234, 210, 0.18);
+  border-radius: 4px;
+}
+.bd-tarot-card__top { display: flex; align-items: center; justify-content: space-between; color: var(--tarot-accent); }
+.bd-tarot-card__num { font-family: Georgia, serif; font-size: 11px; letter-spacing: 0.1em; }
+.bd-tarot-card__sym { font-size: 18px; line-height: 1; text-shadow: 0 0 14px currentColor; }
+.bd-tarot-card__center { margin: auto 0; text-align: center; }
+.bd-tarot-card__group { margin: 0 0 6px; font-size: 8px; letter-spacing: 0.2em; color: rgba(244, 234, 210, 0.45); }
+.bd-tarot-card__center h3 {
+  margin: 0;
+  font-family: "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #f8f0dc;
+}
+.bd-tarot-card__en { margin: 5px 0 0; font-size: 8.5px; letter-spacing: 0.08em; color: rgba(244, 234, 210, 0.42); }
+.bd-tarot-card__foot { margin-top: auto; text-align: center; font-size: 9px; letter-spacing: 0.06em; }
+.bd-tarot-card__empty { color: rgba(244, 234, 210, 0.28); }
+.bd-tarot-card__pick { color: var(--bd-gold-soft); }
+.bd-tarot-card:hover { transform: translateY(-4px); border-color: rgba(216, 180, 106, 0.55); box-shadow: 0 16px 28px rgba(2, 9, 14, 0.45); }
+.bd-tarot-card.is-filled { border-color: rgba(216, 180, 106, 0.7); box-shadow: 0 12px 26px rgba(2, 9, 14, 0.45), 0 0 0 1px rgba(216, 180, 106, 0.16); }
+
+.bd-tarot-card--major { --tarot-accent: #e2c07c; }
+.bd-tarot-card--wands { --tarot-accent: #e0a06f; background: linear-gradient(160deg, #3a2119 0%, #24130e 55%, #140b08 100%); }
+.bd-tarot-card--cups { --tarot-accent: #9fc6dd; background: linear-gradient(160deg, #152f42 0%, #0c1f2e 55%, #07141f 100%); }
+.bd-tarot-card--swords { --tarot-accent: #c3cbd6; background: linear-gradient(160deg, #262b38 0%, #161a24 55%, #0c0f16 100%); }
+.bd-tarot-card--pentacles { --tarot-accent: #a9cf9f; background: linear-gradient(160deg, #1d3324 0%, #12221a 55%, #0a140f 100%); }
+
+.bd-design-sheet__hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid rgba(216, 180, 106, 0.25);
+  border-radius: 10px;
+  background: radial-gradient(120% 120% at 0% 0%, rgba(216, 180, 106, 0.12), transparent 60%), rgba(6, 19, 29, 0.5);
+}
+.bd-design-sheet__mark {
+  width: 92px;
+  height: 132px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(216, 180, 106, 0.4);
+  border-radius: 6px;
+  color: var(--bd-gold-soft);
+  background: linear-gradient(160deg, rgba(18, 49, 58, 0.9), rgba(7, 21, 29, 0.9));
+}
+.bd-design-sheet__mark span { font-family: Georgia, serif; font-size: 13px; letter-spacing: 0.1em; }
+.bd-design-sheet__mark b { font-size: 30px; font-weight: 400; line-height: 1; text-shadow: 0 0 22px currentColor; }
+.bd-design-sheet__mark i { font-style: normal; font-size: 8px; letter-spacing: 0.2em; color: rgba(244, 234, 210, 0.45); }
+.bd-design-sheet__title h3 { margin: 2px 0 4px; font-family: "Songti SC", "STSong", serif; font-size: 28px; font-weight: 600; letter-spacing: 0.1em; color: #f8f0dc; }
+.bd-design-sheet__en { margin: 0; font-size: 10px; letter-spacing: 0.08em; color: rgba(244, 234, 210, 0.45); }
+.bd-meaning-grid { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 14px; margin: 18px 0; }
+.bd-meaning { padding: 14px; border: 1px solid var(--bd-line); border-radius: 10px; background: rgba(6, 19, 29, 0.42); }
+.bd-meaning h4 { margin: 0 0 8px; font-size: 10px; font-weight: 500; letter-spacing: 0.12em; color: var(--bd-foam); }
+.bd-meaning h4 span { margin-right: 8px; color: var(--bd-gold-soft); }
+.bd-meaning p { margin: 0; font-size: 12px; line-height: 1.9; color: rgba(244, 234, 210, 0.74); }
+.bd-meaning--rev { border-color: rgba(159, 216, 203, 0.16); }
+.bd-design-entry { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(159, 216, 203, 0.14); }
+.bd-design-entry h4 { margin: 0 0 10px; font-size: 11px; font-weight: 500; letter-spacing: 0.12em; color: var(--bd-gold-soft); }
+.bd-design-entry__view p { margin: 0 0 10px; font-size: 12px; line-height: 1.8; color: rgba(244, 234, 210, 0.75); white-space: pre-wrap; }
+.bd-design-entry__view b { display: inline-block; min-width: 64px; margin-right: 10px; font-weight: 500; color: var(--bd-foam); }
+
 /* ---------- 启动失败兜底 ---------- */
 .bd-fatal {
   max-width: 520px;
@@ -1832,9 +2011,26 @@
     -webkit-animation: bd-page-mobile 0.3s ease both;
     animation: bd-page-mobile 0.3s ease both;
   }
-  .bd-curtain__panel { transition-duration: 0.8s; }
-  .bd-curtain__intro { transition-duration: 0.45s; }
+  .bd-curtain__panel { transition-duration: 0.95s; }
+  .bd-curtain__intro { transition-duration: 0.55s; }
   .bd-curtain__valance { height: 58px; }
+  .bd-curtain__intro > * {
+    -webkit-animation: bd-curtain-rise 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    animation: bd-curtain-rise 0.75s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  }
+  .bd-curtain__intro > *:nth-child(2) { -webkit-animation-delay: 0.08s; animation-delay: 0.08s; }
+  .bd-curtain__intro > *:nth-child(3) { -webkit-animation-delay: 0.16s; animation-delay: 0.16s; }
+  .bd-curtain__intro > *:nth-child(4) { -webkit-animation-delay: 0.24s; animation-delay: 0.24s; }
+  .bd-curtain__intro > *:nth-child(5) { -webkit-animation-delay: 0.32s; animation-delay: 0.32s; }
+  .bd-curtain__intro > *:nth-child(6) { -webkit-animation-delay: 0.4s; animation-delay: 0.4s; }
+  .bd-curtain__intro > *:nth-child(7) { -webkit-animation-delay: 0.48s; animation-delay: 0.48s; }
+  .bd-tarot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-gap: 10px; }
+  .bd-meaning-grid { grid-template-columns: 1fr; }
+  .bd-design-sheet__hero { align-items: flex-start; }
+  .bd-design-sheet__title h3 { font-size: 24px; }
+  .bd-jelly--1 { width: 74px; opacity: 0.38; }
+  .bd-jelly--2 { width: 104px; opacity: 0.24; }
+  .bd-jelly--3 { width: 54px; opacity: 0.32; }
 }
 
 /* 触摸设备不要保留 hover 抬升，避免点完一本书后卡片“悬”在半空 */
@@ -1850,6 +2046,11 @@
   .bd-essay:hover { background: transparent; border-left-color: rgba(216, 180, 106, 0.4); }
 }
 
+@keyframes bd-curtain-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bd-sky__stars,
   .bd-dot,
@@ -1860,4 +2061,8 @@
   .bd-page.is-turning { -webkit-animation: none !important; animation: none !important; transition: none !important; }
   .bd-curtain__panel,
   .bd-curtain__intro { transition-duration: 0.01ms !important; }
+  .bd-jelly,
+  .bd-jelly svg,
+  .bd-jelly__tentacles { -webkit-animation: none !important; animation: none !important; }
+  .bd-curtain__intro > * { -webkit-animation: none !important; animation: none !important; }
 }
