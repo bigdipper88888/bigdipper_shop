@@ -5094,7 +5094,7 @@
         BD.homeSearch(target.value);
         return;
       }
-      if (role === 'specimen-filter' || role === 'study-filter' || role === 'shelf-filter') {
+      if (role === 'specimen-filter' || role === 'study-filter' || role === 'shelf-filter' || role === 'design-filter') {
         var value = target.value;
         var key = role;
         var position = target.selectionStart;
@@ -5103,6 +5103,7 @@
           if (role === 'specimen-filter' && BD.filterSpecimens) BD.filterSpecimens(value);
           if (role === 'study-filter' && BD.filterStudy) BD.filterStudy(value);
           if (role === 'shelf-filter' && BD.filterShelf) BD.filterShelf(value);
+          if (role === 'design-filter' && BD.filterDesign) BD.filterDesign(value);
           var next = root.querySelector('[data-role="' + role + '"]');
           if (next) {
             try {
