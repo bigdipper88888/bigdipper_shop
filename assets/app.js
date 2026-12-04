@@ -2916,8 +2916,13 @@
       chips.push('<button class="bd-chip' + (filterState.tag === tag ? ' is-on' : '') + '" data-act="specimen-tag" data-tag="' + U.attr(tag) + '">' + U.esc(tag) + '</button>');
     });
 
-    var cards = shown.map(function (item) {
-      return '<article class="bd-card" data-act="open-specimen" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="打开 ' + U.attr(item.name) + ' 的档案">' +
+    var cards = shown.map(function (item, index) {
+      var rarity = BD.rarityOfSpecimen ? BD.rarityOfSpecimen(item) : 'common';
+      var rarityLabel = BD.rarityLabel ? BD.rarityLabel(rarity) : '';
+      var serial = BD.specimenSerial ? BD.specimenSerial(item) : '';
+      return '<article class="bd-card bd-card--collectible bd-rarity--' + rarity + '" data-act="open-specimen" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="打开 ' + U.attr(item.name) + ' 的档案">' +
+        (serial ? '<span class="bd-card__serial">NO.' + U.esc(serial) + '</span>' : '') +
+        (rarityLabel ? '<span class="bd-card__rarity">' + U.esc(rarityLabel) + '</span>' : '') +
         BD.coverHtml(item, { badge: item.group ? item.group.split('·')[0].trim() : '' }) +
         '<div class="bd-card__body">' +
         '<h3 class="bd-card__title">' + U.esc(item.name || '未命名标本') + '</h3>' +
@@ -2936,7 +2941,10 @@
       '      <h1 class="bd-page-title">标本馆<span class="bd-page-title__count">' + list.length + '</span></h1>',
       '      <p class="bd-page-desc">照片、名字、栖身之处，和一次观察的全部注脚。没有照片的档案，先给它一张「待收录」的星图。</p>',
       '    </div>',
-      ro ? '' : '    <button class="bd-btn bd-btn--gold" data-act="new-specimen">' + BD.ICON.plus + '收录一份标本</button>',
+      '    <div class="bd-head-actions">',
+      ro ? '' : '      <button class="bd-btn bd-btn--gold" data-act="new-specimen">' + BD.ICON.plus + '收录一份标本</button>',
+      '      <button class="bd-btn bd-btn--ghost" data-act="open-pack">' + BD.ICON.star + '拆卡包</button>',
+      '    </div>',
       '  </header>',
       categoryShelf,
       '  <div class="bd-toolbar">',
@@ -3204,6 +3212,178 @@
 
   BD.on('open-link', function (el) {
     BD.openExternal(el.getAttribute('data-url'));
+  });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 35-gacha.js ===== */
+/* 北斗杂货铺 · 标本卡包：从现存标本里拆出 1–3 张收藏卡 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var RARITY = { legend: '传说', rare: '稀有', common: '普通' };
+
+  function pad(number) {
+    var text = String(number);
+    while (text.length < 3) text = '0' + text;
+    return text;
+  }
+
+  function rarityOf(item) {
+    if (!item) return 'common';
+    var code = String(item.iucn || '').trim().toUpperCase();
+    var protect = String(item.protection || '').trim();
+    if (code === 'EX' || code === 'EW' || code === 'CR' || protect === '国家一级' || protect === 'CITES I') return 'legend';
+    if (code === 'EN' || code === 'VU' || protect === '国家二级' || protect === 'CITES II' || protect === '三有') return 'rare';
+    return 'common';
+  }
+
+  BD.rarityOfSpecimen = rarityOf;
+  BD.rarityLabel = function (rarity) {
+    return RARITY[rarity] || RARITY.common;
+  };
+  BD.specimenSerial = function (item) {
+    var list = BD.getState().specimens || [];
+    var index = list.indexOf(item);
+    return index >= 0 ? pad(index + 1) : '—';
+  };
+
+  function packCount() {
+    var roll = Math.random();
+    if (roll < 0.5) return 1;
+    if (roll < 0.82) return 2;
+    return 3;
+  }
+
+  function pickSpecimens(count) {
+    var pool = (BD.getState().specimens || []).slice();
+    var picked = [];
+    while (pool.length && picked.length < count) {
+      picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return picked;
+  }
+
+  function cardHtml(item) {
+    var rarity = rarityOf(item);
+    var serial = BD.specimenSerial(item);
+    var label = BD.rarityLabel(rarity);
+    return '<article class="bd-gacha-card bd-rarity--' + rarity + '" data-act="pack-view" data-id="' + U.attr(item.id) + '" tabindex="0" role="button" aria-label="查看 ' + U.attr(item.name || '标本') + '">' +
+      '<div class="bd-gacha-card__photo">' +
+      '<img src="' + U.attr(BD.photoSrc(item)) + '" alt="' + U.attr(item.name || '标本') + '">' +
+      '<span class="bd-gacha-card__serial">NO.' + U.esc(serial) + '</span>' +
+      '<span class="bd-gacha-card__rarity">' + U.esc(label) + '</span>' +
+      '</div>' +
+      '<div class="bd-gacha-card__body">' +
+      '<p class="bd-gacha-card__cat">' + U.esc(item.category || '未分类') + '</p>' +
+      '<h3>' + U.esc(item.name || '未命名标本') + '</h3>' +
+      (item.latin ? '<p class="bd-gacha-card__latin">' + U.esc(item.latin) + '</p>' : '') +
+      '<div class="bd-gacha-card__badges">' + BD.iucnBadge(item.iucn) + BD.protectionBadge(item.protection) + '</div>' +
+      '<p class="bd-gacha-card__meta">' + U.esc(U.dateLabel(item.date || item.createdAt)) + '</p>' +
+      '</div>' +
+      '</article>';
+  }
+
+  BD.openPack = function (auto) {
+    var list = BD.getState().specimens || [];
+    if (!list.length) {
+      BD.toast('标本馆还没有卡片，先收录一份标本');
+      return;
+    }
+    var count = Math.min(packCount(), list.length);
+    var picked = pickSpecimens(count);
+    var body = [
+      '<div class="bd-pack" data-role="pack">',
+      '  <div class="bd-pack__stage">',
+      '    <div class="bd-pack__glow" aria-hidden="true"></div>',
+      '    <div class="bd-pack__pack" aria-hidden="true">',
+      '      <span class="bd-pack__brand">BEIDOU CURIO</span>',
+      '      <b>标本卡包</b>',
+      '      <i>1 — 3 CARDS</i>',
+      '      <span class="bd-pack__star">✦</span>',
+      '      <small>点击下方拆开</small>',
+      '    </div>',
+      '    <div class="bd-pack__result" data-role="pack-result" hidden>',
+      '      <p class="bd-pack__count" data-role="pack-count">拆出 ' + count + ' 张</p>',
+      '      <div class="bd-pack__cards bd-pack__cards--' + count + '">' + picked.map(cardHtml).join('') + '</div>',
+      '      <p class="bd-pack__hint">点开卡片可以查看完整档案。</p>',
+      '    </div>',
+      '  </div>',
+      '</div>'
+    ].join('');
+    BD.modal.open({
+      title: '标本卡包',
+      kicker: 'SPECIMEN CARD PACK',
+      size: 'wide',
+      body: body,
+      footer: '<button class="bd-btn bd-btn--gold" data-act="pack-open" data-role="pack-open">' + BD.ICON.star + '拆开卡包</button>' +
+        '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>'
+    });
+    var root = BD.modalRoot();
+    if (!root) return;
+    root.__packOpened = false;
+    if (auto) {
+      setTimeout(function () {
+        if (root.parentNode) BD.startPack(root);
+      }, 220);
+    }
+  };
+
+  BD.startPack = function (root) {
+    root = root || BD.modalRoot();
+    if (!root || root.__packOpened || root.__packStarting) return;
+    var pack = root.querySelector('[data-role="pack"]');
+    var result = root.querySelector('[data-role="pack-result"]');
+    var button = root.querySelector('[data-role="pack-open"]');
+    if (!pack || !result) return;
+    root.__packStarting = true;
+    pack.classList.add('is-opening');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = BD.ICON.star + '拆包中…';
+    }
+    setTimeout(function () {
+      if (!root.parentNode) return;
+      pack.classList.add('is-opened');
+      result.removeAttribute('hidden');
+      result.classList.add('is-revealed');
+      var cards = result.querySelectorAll('.bd-gacha-card');
+      Array.prototype.forEach.call(cards, function (el, index) {
+        setTimeout(function () {
+          if (root.parentNode) el.classList.add('is-revealed');
+        }, index * 190);
+      });
+      setTimeout(function () {
+        if (!root.parentNode) return;
+        root.__packOpened = true;
+        root.__packStarting = false;
+        if (button) {
+          button.disabled = false;
+          button.innerHTML = BD.ICON.star + '再拆一包';
+        }
+      }, 850);
+    }, 900);
+  };
+
+  BD.on('open-pack', function () {
+    BD.openPack(false);
+  });
+
+  BD.on('pack-open', function () {
+    var root = BD.modalRoot();
+    if (!root) return;
+    if (root.__packOpened) {
+      BD.openPack(true);
+      return;
+    }
+    BD.startPack(root);
+  });
+
+  BD.on('pack-view', function (el) {
+    var id = el.getAttribute('data-id');
+    BD.modal.close();
+    BD.openSpecimenDetail(id);
   });
 })(window.Beidou = window.Beidou || {});
 
