@@ -4324,7 +4324,7 @@
     var cands = candidatesOf(entry);
     var first = cands[0];
     var filled = hasContent(entry);
-    var pick = first ? first.species : (photo ? '已配图' : '已填写');
+    var pick = first ? (first.species || (first.reason ? '已填写' : '')) : (photo ? '已配图' : '已填写');
     if (cands.length > 1) pick += ' +' + (cands.length - 1);
     return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + (art ? ' has-art' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
       '<div class="bd-tarot-card__frame">' +
