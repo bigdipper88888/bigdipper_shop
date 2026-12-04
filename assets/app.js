@@ -3298,11 +3298,13 @@
       '  <div class="bd-pack__stage">',
       '    <div class="bd-pack__glow" aria-hidden="true"></div>',
       '    <div class="bd-pack__pack" aria-hidden="true">',
+      '      <div class="bd-pack__opening"></div>',
+      '      <div class="bd-pack__tear" data-role="pack-tear"><span>撕开</span><i></i></div>',
       '      <span class="bd-pack__brand">BEIDOU CURIO</span>',
       '      <b>标本卡包</b>',
       '      <i>1 — 3 CARDS</i>',
       '      <span class="bd-pack__star">✦</span>',
-      '      <small>点击下方拆开</small>',
+      '      <small>捏住顶部虚线，向右撕开</small>',
       '    </div>',
       '    <div class="bd-pack__result" data-role="pack-result" hidden>',
       '      <p class="bd-pack__count" data-role="pack-count">拆出 ' + count + ' 张</p>',
@@ -3317,12 +3319,13 @@
       kicker: 'SPECIMEN CARD PACK',
       size: 'wide',
       body: body,
-      footer: '<button class="bd-btn bd-btn--gold" data-act="pack-open" data-role="pack-open">' + BD.ICON.star + '拆开卡包</button>' +
+      footer: '<button class="bd-btn bd-btn--gold" data-act="pack-open" data-role="pack-open">' + BD.ICON.star + '撕开卡包</button>' +
         '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>'
     });
     var root = BD.modalRoot();
     if (!root) return;
     root.__packOpened = false;
+    BD.bindPackTear(root);
     if (auto) {
       setTimeout(function () {
         if (root.parentNode) BD.startPack(root);
@@ -3330,19 +3333,42 @@
     }
   };
 
-  BD.startPack = function (root) {
-    root = root || BD.modalRoot();
-    if (!root || root.__packOpened || root.__packStarting) return;
+  function tearTo(root, target, duration, done) {
+    var pack = root.querySelector('[data-role="pack"]');
+    if (!pack) {
+      if (done) done();
+      return;
+    }
+    var start = Number(root.__tear || 0);
+    var began = null;
+    function step(ts) {
+      if (!root.parentNode) return;
+      if (began === null) began = ts;
+      var k = duration ? Math.min(1, (ts - began) / duration) : 1;
+      var value = start + (target - start) * k;
+      root.__tear = value;
+      pack.style.setProperty('--tear', value);
+      if (k < 1) {
+        requestAnimationFrame(step);
+      } else if (done) {
+        done();
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function finishPackTear(root) {
+    if (root.__packTorn) return;
+    root.__packTorn = true;
+    root.__packStarting = true;
     var pack = root.querySelector('[data-role="pack"]');
     var result = root.querySelector('[data-role="pack-result"]');
     var button = root.querySelector('[data-role="pack-open"]');
     if (!pack || !result) return;
-    root.__packStarting = true;
-    pack.classList.add('is-opening');
-    if (button) {
-      button.disabled = true;
-      button.innerHTML = BD.ICON.star + '拆包中…';
-    }
+    root.__tear = 1;
+    pack.style.setProperty('--tear', 1);
+    pack.classList.remove('is-tearing');
+    pack.classList.add('is-torn', 'is-burst');
     setTimeout(function () {
       if (!root.parentNode) return;
       pack.classList.add('is-opened');
@@ -3363,7 +3389,76 @@
           button.innerHTML = BD.ICON.star + '再拆一包';
         }
       }, 850);
-    }, 900);
+    }, 320);
+  }
+
+  BD.bindPackTear = function (root) {
+    var strip = root.querySelector('[data-role="pack-tear"]');
+    if (!strip) return;
+    var startX = 0;
+    var startTear = 0;
+    var dragging = false;
+    var moved = false;
+
+    strip.addEventListener('pointerdown', function (event) {
+      if (root.__packOpened || root.__packStarting) return;
+      dragging = true;
+      moved = false;
+      startX = event.clientX;
+      startTear = Number(root.__tear || 0);
+      strip.classList.add('is-dragging');
+      if (strip.setPointerCapture) {
+        try { strip.setPointerCapture(event.pointerId); } catch (err) {}
+      }
+      event.preventDefault();
+    });
+
+    strip.addEventListener('pointermove', function (event) {
+      if (!dragging) return;
+      var pack = root.querySelector('[data-role="pack"]');
+      var width = pack && pack.getBoundingClientRect ? pack.getBoundingClientRect().width : 230;
+      var delta = (event.clientX - startX) / Math.max(120, width * 0.65);
+      if (Math.abs(event.clientX - startX) > 4) moved = true;
+      var value = Math.max(0, Math.min(1, startTear + delta));
+      root.__tear = value;
+      if (pack) pack.style.setProperty('--tear', value);
+      event.preventDefault();
+    });
+
+    function end() {
+      if (!dragging) return;
+      dragging = false;
+      strip.classList.remove('is-dragging');
+      var value = Number(root.__tear || 0);
+      if (!moved) {
+        BD.startPack(root);
+        return;
+      }
+      if (value > 0.55) {
+        root.__packStarting = true;
+        tearTo(root, 1, 180, function () { finishPackTear(root); });
+      } else {
+        tearTo(root, 0, 220);
+      }
+    }
+
+    strip.addEventListener('pointerup', end);
+    strip.addEventListener('pointercancel', end);
+  };
+
+  BD.startPack = function (root) {
+    root = root || BD.modalRoot();
+    if (!root || root.__packOpened || root.__packStarting) return;
+    var pack = root.querySelector('[data-role="pack"]');
+    var button = root.querySelector('[data-role="pack-open"]');
+    if (!pack) return;
+    root.__packStarting = true;
+    pack.classList.add('is-tearing');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = BD.ICON.star + '撕开中…';
+    }
+    tearTo(root, 1, 650, function () { finishPackTear(root); });
   };
 
   BD.on('open-pack', function () {
