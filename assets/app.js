@@ -4253,11 +4253,45 @@
     return null;
   }
 
+  function candidatesOf(entry) {
+    if (!entry) return [];
+    if (Array.isArray(entry.candidates)) {
+      return entry.candidates.filter(function (cand) {
+        return cand && (cand.species || cand.reason);
+      });
+    }
+    if (entry.species || entry.reason) {
+      return [{ id: 'legacy', species: entry.species || '', reason: entry.reason || '' }];
+    }
+    return [];
+  }
+
+  function hasContent(entry) {
+    return !!(candidatesOf(entry).length || (entry && (entry.photoId || entry.photoUrl)));
+  }
+
+  function candidateRowHtml(cand, index) {
+    var item = cand || {};
+    return '<div class="bd-candidate" data-candidate data-id="' + U.attr(item.id || '') + '">' +
+      '<div class="bd-candidate__head"><span>候选 ' + (index + 1) + '</span><button type="button" class="bd-mini" data-act="design-remove-candidate">移除</button></div>' +
+      '<input class="bd-input" data-field="candidate-species" value="' + U.attr(item.species || '') + '" placeholder="物种名，例如：中华虎凤蝶">' +
+      '<textarea class="bd-input bd-textarea" rows="2" data-field="candidate-reason" placeholder="为什么是它：形态、习性、保护处境，或牌面给你的感觉">' + U.esc(item.reason || '') + '</textarea>' +
+      '</div>';
+  }
+
+  function renumberCandidates(root) {
+    if (!root) return;
+    var rows = root.querySelectorAll('[data-candidate]');
+    Array.prototype.forEach.call(rows, function (row, index) {
+      var label = row.querySelector('.bd-candidate__head span');
+      if (label) label.textContent = '候选 ' + (index + 1);
+    });
+  }
+
   function filledCount(list, saved) {
     var n = 0;
     list.forEach(function (card) {
-      var entry = saved[card.id];
-      if (entry && (entry.species || entry.reason || entry.photoId || entry.photoUrl)) n += 1;
+      if (hasContent(saved[card.id])) n += 1;
     });
     return n;
   }
@@ -4271,7 +4305,11 @@
   function matches(card, entry, q, group) {
     if (group && card.group !== group) return false;
     if (!q) return true;
-    var haystack = [card.name, card.en, card.group, card.upright, card.reversed, entry && entry.species, entry && entry.reason].join(' ').toLowerCase();
+    var cands = candidatesOf(entry);
+    var haystack = [card.name, card.en, card.group, card.upright, card.reversed,
+      entry && entry.species, entry && entry.reason,
+      cands.map(function (cand) { return (cand.species || '') + ' ' + (cand.reason || ''); }).join(' ')
+    ].join(' ').toLowerCase();
     return haystack.indexOf(String(q).toLowerCase()) >= 0;
   }
 
@@ -4283,7 +4321,11 @@
   function cardHtml(card, entry) {
     var photo = entryPhoto(entry);
     var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
-    var filled = !!(entry && (entry.species || entry.reason || photo));
+    var cands = candidatesOf(entry);
+    var first = cands[0];
+    var filled = hasContent(entry);
+    var pick = first ? first.species : (photo ? '已配图' : '已填写');
+    if (cands.length > 1) pick += ' +' + (cands.length - 1);
     return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + (art ? ' has-art' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
       '<div class="bd-tarot-card__frame">' +
       (photo ? '<img class="bd-tarot-card__photo" src="' + U.attr(photo) + '" alt="">' : '') +
@@ -4296,7 +4338,7 @@
       '</div>' +
       '<div class="bd-tarot-card__foot">' +
       (filled
-        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(entry.species || (photo ? '已配图' : '已填写'), 16)) + '</span>'
+        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(pick, 18)) + '</span>'
         : '<span class="bd-tarot-card__empty">待填写</span>') +
       '</div>' +
       '</div></article>';
@@ -4331,7 +4373,7 @@
       '      <h1 class="bd-page-title">设计室<span class="bd-page-title__count">78</span></h1>',
       '      <p class="bd-page-desc">78 张塔罗，每张都有正位与逆位两条设计提示。选一张，写下你想到的候选物种和理由；它们会成为下一件作品、下一份标本，或下一个系列的起点。</p>',
       '    </div>',
-      '    <button class="bd-btn bd-btn--gold" data-act="design-random">' + BD.ICON.star + '随机抽一张</button>',
+      '    <button class="bd-btn bd-btn--gold" data-act="design-random">' + BD.ICON.star + '抽卡占卜</button>',
       '  </header>',
       '  <div class="bd-design__stats">',
       '    <div class="bd-design__meter"><span>已填写</span><b>' + filled + '</b><i>/ ' + deck.length + '</i></div>',
@@ -4363,11 +4405,65 @@
     BD.renderDesign();
   });
 
-  BD.on('design-random', function () {
+  BD.openDesignDraw = function () {
     var deck = BD.TAROT || [];
     if (!deck.length) return;
     var card = deck[Math.floor(Math.random() * deck.length)];
-    BD.openDesignCard(card.id);
+    var reversed = Math.random() < 0.5;
+    var entry = entries()[card.id] || {};
+    var cands = candidatesOf(entry);
+    var photo = entryPhoto(entry);
+    var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
+    var visual = photo
+      ? '<img class="bd-draw__photo" src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + '">'
+      : (art
+        ? '<div class="bd-draw__art">' + art + '</div>'
+        : '<div class="bd-draw__blank"><span>' + U.esc(card.numeral) + '</span><b>' + U.esc(card.symbol) + '</b><strong>' + U.esc(card.name) + '</strong><i>' + U.esc(card.en) + '</i></div>');
+    var candHtml = cands.length
+      ? '<div class="bd-draw__cands">' + cands.map(function (cand, index) {
+        return '<div class="bd-draw__cand"><b>' + (index + 1) + '. ' + U.esc(cand.species || '未命名') + '</b><p>' + U.esc(cand.reason || '—') + '</p></div>';
+      }).join('') + '</div>'
+      : '<p class="bd-hint">这张牌还没有记录候选物种。</p>';
+    var body = [
+      '<div class="bd-draw">',
+      '  <div class="bd-draw__visual ' + suitClass(card) + (reversed ? ' is-rev' : '') + '">',
+      visual,
+      '    <span class="bd-draw__orient">' + (reversed ? '逆位' : '正位') + '</span>',
+      '  </div>',
+      '  <div class="bd-draw__info">',
+      '    <p class="bd-kicker">TAROT DRAW · ' + (reversed ? 'REVERSED' : 'UPRIGHT') + '</p>',
+      '    <h3>' + U.esc(card.name) + '</h3>',
+      '    <p class="bd-draw__en">' + U.esc(card.en) + ' · ' + U.esc(card.group) + '</p>',
+      '    <div class="bd-draw__meaning"><h4>' + (reversed ? '逆位含义' : '正位含义') + '</h4><p>' + U.esc(reversed ? card.reversed : card.upright) + '</p></div>',
+      '    <div class="bd-draw__candwrap"><h4>这张牌记下的候选</h4>' + candHtml + '</div>',
+      '    <p class="bd-hint">抽卡只作设计提示，不是预测。</p>',
+      '  </div>',
+      '</div>'
+    ].join('');
+    BD.modal.open({
+      title: '抽卡占卜',
+      kicker: 'TAROT DRAW',
+      size: 'wide',
+      body: body,
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="design-draw-again">' + BD.ICON.star + '再抽一张</button>' +
+        '<button class="bd-btn bd-btn--ghost" data-act="design-draw-open" data-id="' + U.attr(card.id) + '">查看这张牌</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+    });
+  };
+
+  BD.on('design-random', function () {
+    BD.openDesignDraw();
+  });
+
+  BD.on('design-draw-again', function () {
+    BD.modal.close();
+    BD.openDesignDraw();
+  });
+
+  BD.on('design-draw-open', function (el) {
+    var id = el.getAttribute('data-id');
+    BD.modal.close();
+    BD.openDesignCard(id);
   });
 
   BD.on('design-open', function (el) {
@@ -4382,7 +4478,9 @@
     var ro = !!(BD.readOnly && BD.readOnly());
     var photo = entryPhoto(entry);
     var defaultArt = (!photo && BD.TAROT_ART && BD.TAROT_ART[card.id]) ? BD.TAROT_ART[card.id] : '';
-    var filled = !!(entry.species || entry.reason || photo);
+    var candidates = candidatesOf(entry);
+    var editorCandidates = candidates.length ? candidates : [{ id: '', species: '', reason: '' }];
+    var filled = hasContent(entry);
 
     var body = [
       '<div class="bd-design-sheet ' + suitClass(card) + '">',
@@ -4409,13 +4507,15 @@
       '    <section class="bd-meaning bd-meaning--rev"><h4><span>逆位</span> REVERSED</h4><p>' + U.esc(card.reversed) + '</p></section>',
       '  </div>',
       '  <div class="bd-design-entry">',
-      '    <h4>我的候选物种与原因</h4>',
+      '    <h4>候选物种与原因 <span class="bd-design-entry__note">可以写多个</span></h4>',
       ro
-        ? (filled
-          ? '<div class="bd-design-entry__view"><p><b>候选物种</b>' + U.esc(entry.species || '—') + '</p><p><b>原因</b>' + U.esc(entry.reason || '—') + '</p></div>'
+        ? (candidates.length
+          ? '<div class="bd-candidate-view">' + candidates.map(function (cand, index) {
+            return '<div class="bd-candidate-item"><b>' + (index + 1) + '. ' + U.esc(cand.species || '未命名') + '</b><p>' + U.esc(cand.reason || '—') + '</p></div>';
+          }).join('') + '</div>'
           : '<p class="bd-hint">站长还没有为这张牌填写候选物种。</p>')
-        : '<label class="bd-field-label">候选物种<input class="bd-input" data-field="design-species" value="' + U.attr(entry.species || '') + '" placeholder="例如：中华虎凤蝶 / 灯塔水母 / 某种苔藓"></label>' +
-          '<label class="bd-field-label">为什么是它 / 设计想法<textarea class="bd-input bd-textarea" rows="6" data-field="design-reason" placeholder="牌面让你想到什么？它和这个物种的形态、习性、保护处境有什么呼应？">' + U.esc(entry.reason || '') + '</textarea></label>',
+        : '<div data-role="candidate-list">' + editorCandidates.map(candidateRowHtml).join('') + '</div>' +
+          '<button type="button" class="bd-btn bd-btn--small bd-btn--ghost bd-design-add" data-act="design-add-candidate">' + BD.ICON.plus + '再写一个候选</button>',
       '  </div>',
       '</div>'
     ].join('');
@@ -4448,8 +4548,17 @@
     var id = el.getAttribute('data-id');
     var root = BD.modalRoot();
     if (!root) return;
-    var species = (root.querySelector('[data-field="design-species"]').value || '').trim();
-    var reason = (root.querySelector('[data-field="design-reason"]').value || '').trim();
+    var candidates = [];
+    Array.prototype.forEach.call(root.querySelectorAll('[data-candidate]'), function (row) {
+      var species = (row.querySelector('[data-field="candidate-species"]').value || '').trim();
+      var reason = (row.querySelector('[data-field="candidate-reason"]').value || '').trim();
+      if (!species && !reason) return;
+      candidates.push({
+        id: row.getAttribute('data-id') || U.uid('cd'),
+        species: species,
+        reason: reason
+      });
+    });
     var saved = entries();
     var existing = saved[id] || {};
     var photoId = existing.photoId || '';
@@ -4470,12 +4579,13 @@
       photoUrl = photoState.photoUrl;
     }
 
-    if (!species && !reason && !photoId && !photoUrl) {
+    if (!candidates.length && !photoId && !photoUrl) {
       delete saved[id];
     } else {
       saved[id] = {
-        species: species,
-        reason: reason,
+        candidates: candidates,
+        species: candidates[0] ? candidates[0].species : '',
+        reason: candidates[0] ? candidates[0].reason : '',
         photoId: photoId,
         photoUrl: photoUrl,
         updatedAt: new Date().toISOString()
@@ -4485,7 +4595,29 @@
     BD.saveState();
     BD.modal.close();
     BD.renderDesign();
-    BD.toast(species || reason || photoId || photoUrl ? '已保存这张牌' : '已清空');
+    BD.toast(candidates.length || photoId || photoUrl ? '已保存这张牌' : '已清空');
+  });
+
+  BD.on('design-add-candidate', function () {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var list = root.querySelector('[data-role="candidate-list"]');
+    if (!list) return;
+    var count = list.querySelectorAll('[data-candidate]').length;
+    list.insertAdjacentHTML('beforeend', candidateRowHtml({}, count));
+    renumberCandidates(root);
+    var inputs = list.querySelectorAll('[data-field="candidate-species"]');
+    if (inputs[inputs.length - 1] && inputs[inputs.length - 1].focus) inputs[inputs.length - 1].focus();
+  });
+
+  BD.on('design-remove-candidate', function (el) {
+    var root = BD.modalRoot();
+    var row = el.closest ? el.closest('.bd-candidate') : null;
+    if (!root || !row) return;
+    var list = row.parentNode;
+    row.parentNode.removeChild(row);
+    if (list && !list.querySelector('[data-candidate]')) list.innerHTML = candidateRowHtml({}, 0);
+    renumberCandidates(root);
   });
 
   BD.on('design-clear', function (el) {
