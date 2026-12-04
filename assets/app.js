@@ -1134,6 +1134,44 @@
       BD.toast('文件打开失败');
     }
   };
+
+  /* 保存 / 分享 canvas 生成的图片 */
+  BD.shareImage = function (dataUrl, filename, mode) {
+    if (!dataUrl) return;
+    var name = filename || 'beidou-share.png';
+    var blob = null;
+    try {
+      var match = /^data:([^;,]+)?;base64,([\s\S]+)$/.exec(dataUrl);
+      if (match) {
+        var binary = window.atob(match[2]);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        blob = new Blob([bytes], { type: match[1] || 'image/png' });
+      }
+    } catch (err) {
+      blob = null;
+    }
+    function download() {
+      var a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = name;
+      a.rel = 'noopener';
+      (BD.root || document.body).appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }
+    if (mode === 'share' && blob && navigator.share && typeof File !== 'undefined') {
+      try {
+        var file = new File([blob], name, { type: 'image/png' });
+        var payload = { files: [file], title: '北斗杂货铺', text: '标本与塔罗 · 分享卡' };
+        if (!navigator.canShare || navigator.canShare(payload)) {
+          navigator.share(payload).catch(function () {});
+          return;
+        }
+      } catch (err) {}
+    }
+    download();
+  };
 })(window.Beidou = window.Beidou || {});
 
 
@@ -1709,6 +1747,7 @@
     trash: icon('<path d="M4.5 7h15M9 7V4.6h6V7M6.6 7l.9 12.4h9l.9-12.4M10 11v5M14 11v5"/>'),
     camera: icon('<path d="M4 8.5h3l1.6-2.3h6.8L17 8.5h3v11H4z"/><circle cx="12" cy="13.6" r="3.2"/>'),
     upload: icon('<path d="M12 17V5M7 10l5-5 5 5"/><path d="M4 19h16"/>'),
+    share: icon('<path d="M12 16V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/>'),
     link: icon('<path d="M10 14a4 4 0 0 0 5.6 0l2.6-2.6a4 4 0 1 0-5.7-5.7L11 7.2"/><path d="M14 10a4 4 0 0 0-5.6 0l-2.6 2.6a4 4 0 1 0 5.7 5.7l1.5-1.5"/>'),
     star: icon('<path d="M12 3.4l2.3 5.4 5.9.5-4.5 3.9 1.4 5.8-5.1-3.1-5.1 3.1 1.4-5.8L4.2 9.3l5.9-.5z"/>'),
     sun: icon('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.4v2.2M12 19.4v2.2M2.4 12h2.2M19.4 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/>'),
@@ -1746,6 +1785,7 @@
     '    <div class="bd-top__tools">',
     '      <button class="bd-iconbtn bd-publishbtn" data-act="quick-publish" data-role="publish-btn" title="发布到线上" aria-label="发布到线上" hidden>' + BD.ICON.upload + '<span class="bd-publishbtn__dot" data-role="publish-dot" hidden></span></button>',
     '      <button class="bd-iconbtn bd-theme-btn" data-act="toggle-theme" data-role="theme-btn" title="切换到日间" aria-label="切换到日间">' + BD.ICON.sun + '</button>',
+    '      <button class="bd-iconbtn" data-act="open-share" title="做一张分享图" aria-label="做一张分享图">' + BD.ICON.share + '</button>',
     '      <button class="bd-iconbtn" data-act="focus-search" title="搜索" aria-label="搜索">' + BD.ICON.search + '</button>',
     '      <button class="bd-iconbtn" data-act="open-settings" title="备份与设置" aria-label="备份与设置">' + BD.ICON.gear + '</button>',
     '    </div>',
@@ -3385,6 +3425,495 @@
     BD.modal.close();
     BD.openSpecimenDetail(id);
   });
+})(window.Beidou = window.Beidou || {});
+
+
+/* ===== 37-share.js ===== */
+/* 北斗杂货铺 · 分享图：多选标本 / 塔罗，合成一张竖版海报 */
+(function (BD) {
+  'use strict';
+
+  var U = BD.util;
+  var selected = {};
+  var tab = 'specimens';
+  var building = false;
+
+  function keyOf(type, id) {
+    return type + ':' + id;
+  }
+
+  function cardById(id) {
+    var deck = BD.TAROT || [];
+    for (var i = 0; i < deck.length; i += 1) {
+      if (deck[i].id === id) return deck[i];
+    }
+    return null;
+  }
+
+  function tarotEntry(id) {
+    var st = BD.getState();
+    return (st.tarot || {})[id] || {};
+  }
+
+  function candidatesOf(entry) {
+    if (!entry) return [];
+    if (Array.isArray(entry.candidates)) {
+      return entry.candidates.filter(function (cand) { return cand && (cand.species || cand.reason); });
+    }
+    if (entry.species || entry.reason) return [{ species: entry.species || '', reason: entry.reason || '' }];
+    return [];
+  }
+
+  function tarotPhoto(entry) {
+    if (!entry) return '';
+    if (entry.photoId && BD.photos.data[entry.photoId]) return BD.photos.data[entry.photoId];
+    return entry.photoUrl || '';
+  }
+
+  function tarotHasContent(entry) {
+    return !!(candidatesOf(entry).length || tarotPhoto(entry));
+  }
+
+  function tarotCards() {
+    return (BD.TAROT || []).filter(function (card) {
+      return String(card.id).indexOf('major-') === 0 || tarotHasContent(tarotEntry(card.id));
+    });
+  }
+
+  function selectedCount() {
+    return selectedItems().length;
+  }
+
+  function selectedItems() {
+    var items = [];
+    Object.keys(selected).forEach(function (key) {
+      if (!selected[key]) return;
+      var parts = key.split(':');
+      var type = parts[0];
+      var id = parts.slice(1).join(':');
+      if (type === 'specimen') {
+        var specimen = (BD.getState().specimens || []).filter(function (x) { return x.id === id; })[0];
+        if (specimen) items.push(itemFromSpecimen(specimen));
+      }
+      if (type === 'tarot') {
+        var card = cardById(id);
+        if (card) items.push(itemFromTarot(card));
+      }
+    });
+    return items;
+  }
+
+  function itemFromSpecimen(item) {
+    var badges = [];
+    if (item.iucn) badges.push(BD.levelLabel(BD.IUCN_LEVELS, item.iucn));
+    if (item.protection) badges.push(BD.levelLabel(BD.PROTECTION_LEVELS, item.protection));
+    return {
+      type: 'specimen',
+      id: item.id,
+      title: item.name || '未命名标本',
+      subtitle: item.latin || item.category || '标本',
+      image: BD.photoSrc(item),
+      badge: badges.join(' · '),
+      serial: BD.specimenSerial ? BD.specimenSerial(item) : ''
+    };
+  }
+
+  function itemFromTarot(card) {
+    var entry = tarotEntry(card.id);
+    var cands = candidatesOf(entry);
+    var photo = tarotPhoto(entry);
+    var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
+    return {
+      type: 'tarot',
+      id: card.id,
+      title: card.name,
+      subtitle: card.en,
+      image: photo || (art ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art) : ''),
+      badge: cands.length ? cands.length + ' 个候选' : (photo ? '已配图' : '默认牌面'),
+      serial: card.numeral
+    };
+  }
+
+  function pruneSelected() {
+    var valid = {};
+    (BD.getState().specimens || []).forEach(function (item) { valid['specimen:' + item.id] = true; });
+    (BD.TAROT || []).forEach(function (card) { valid['tarot:' + card.id] = true; });
+    Object.keys(selected).forEach(function (key) {
+      if (!valid[key]) delete selected[key];
+    });
+  }
+
+  function updateStatus() {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var count = selectedCount();
+    var countEl = root.querySelector('[data-role="share-count"]');
+    if (countEl) countEl.textContent = count + ' / 9';
+    var button = root.querySelector('[data-role="share-generate"]');
+    if (button && !building) {
+      button.disabled = count === 0;
+      button.innerHTML = BD.ICON.image + '生成分享图' + (count ? '（' + count + '）' : '');
+    }
+  }
+
+  function itemHtml(item, type) {
+    var key = keyOf(type, item.id);
+    var on = !!selected[key];
+    var body = '';
+    if (type === 'specimen') {
+      body = '<span class="bd-share-item__pic"><img src="' + U.attr(item.image) + '" alt=""><span class="bd-share-item__check">✓</span></span>' +
+        '<b>' + U.esc(item.title) + '</b>' +
+        '<i>NO.' + U.esc(item.serial || '—') + ' · 标本</i>';
+    } else {
+      var image = item.image
+        ? '<img src="' + U.attr(item.image) + '" alt="">'
+        : '<span class="bd-share-item__blank">' + U.esc(item.serial) + '</span>';
+      body = '<span class="bd-share-item__pic">' + image + '<span class="bd-share-item__check">✓</span></span>' +
+        '<b>' + U.esc(item.title) + '</b>' +
+        '<i>' + U.esc(item.badge) + '</i>';
+    }
+    return '<button type="button" class="bd-share-item' + (on ? ' is-on' : '') + '" data-act="share-toggle" data-type="' + U.attr(type) + '" data-id="' + U.attr(item.id) + '">' + body + '</button>';
+  }
+
+  function renderGrid() {
+    var root = BD.modalRoot();
+    if (!root) return;
+    var grid = root.querySelector('[data-role="share-grid"]');
+    if (!grid) return;
+    var specimens = (BD.getState().specimens || []).slice();
+    var cards = tarotCards();
+    var tabs = root.querySelectorAll('[data-act="share-tab"]');
+    Array.prototype.forEach.call(tabs, function (btn) {
+      var active = btn.getAttribute('data-tab') === tab;
+      btn.className = 'bd-share-tab' + (active ? ' is-on' : '');
+    });
+    var specCount = root.querySelector('[data-role="share-specimen-count"]');
+    var tarotCount = root.querySelector('[data-role="share-tarot-count"]');
+    if (specCount) specCount.textContent = specimens.length;
+    if (tarotCount) tarotCount.textContent = cards.length;
+
+    if (tab === 'specimens') {
+      grid.innerHTML = specimens.length
+        ? specimens.map(function (item) { return itemHtml(itemFromSpecimen(item), 'specimen'); }).join('')
+        : '<p class="bd-hint bd-share__empty">标本馆还没有可分享的卡片。</p>';
+    } else {
+      grid.innerHTML = cards.length
+        ? cards.map(function (card) { return itemHtml(itemFromTarot(card), 'tarot'); }).join('')
+        : '<p class="bd-hint bd-share__empty">设计室还没有填写候选或配图的塔罗牌。</p>';
+    }
+    updateStatus();
+  }
+
+  BD.openShare = function () {
+    pruneSelected();
+    var body = [
+      '<div class="bd-share">',
+      '  <div class="bd-share__head">',
+      '    <div><p class="bd-kicker">MAKE A SHARE CARD</p><h3>选几份标本或塔罗牌</h3><p class="bd-hint">最多 9 张，拼成一张竖版分享图。</p></div>',
+      '    <span class="bd-share__count" data-role="share-count">0 / 9</span>',
+      '  </div>',
+      '  <div class="bd-share__tabs">',
+      '    <button type="button" class="bd-share-tab is-on" data-act="share-tab" data-tab="specimens">标本<span data-role="share-specimen-count">0</span></button>',
+      '    <button type="button" class="bd-share-tab" data-act="share-tab" data-tab="tarot">塔罗<span data-role="share-tarot-count">0</span></button>',
+      '  </div>',
+      '  <div class="bd-share__grid" data-role="share-grid"></div>',
+      '</div>'
+    ].join('');
+    BD.modal.open({
+      title: '分享图',
+      kicker: 'SHARE CARD',
+      size: 'wide',
+      body: body,
+      footer: '<button class="bd-btn bd-btn--gold" data-act="share-generate" data-role="share-generate" disabled>' + BD.ICON.image + '生成分享图</button>' +
+        '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>'
+    });
+    renderGrid();
+  };
+
+  BD.on('open-share', function () {
+    BD.openShare();
+  });
+
+  BD.on('share-tab', function (el) {
+    tab = el.getAttribute('data-tab') === 'tarot' ? 'tarot' : 'specimens';
+    renderGrid();
+  });
+
+  BD.on('share-toggle', function (el) {
+    var type = el.getAttribute('data-type');
+    var id = el.getAttribute('data-id');
+    var key = keyOf(type, id);
+    if (selected[key]) {
+      delete selected[key];
+      el.classList.remove('is-on');
+    } else {
+      if (selectedCount() >= 9) {
+        BD.toast('最多选 9 张');
+        return;
+      }
+      selected[key] = true;
+      el.classList.add('is-on');
+    }
+    updateStatus();
+  });
+
+  BD.on('share-generate', function () {
+    if (building) return;
+    var items = selectedItems();
+    if (!items.length) return;
+    var root = BD.modalRoot();
+    var button = root && root.querySelector('[data-role="share-generate"]');
+    building = true;
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = BD.ICON.star + '正在拼图…';
+    }
+    BD.buildShareImage(items, function (dataUrl) {
+      building = false;
+      if (!dataUrl) {
+        BD.toast('图片生成失败，换一批试试');
+        updateStatus();
+        return;
+      }
+      BD.shareData = dataUrl;
+      BD.shareItems = items;
+      BD.openSharePreview(dataUrl, items);
+    }, function () {
+      building = false;
+      BD.toast('图片生成失败，换一批试试');
+      updateStatus();
+    });
+  });
+
+  BD.openSharePreview = function (dataUrl, items) {
+    var body = [
+      '<div class="bd-share-preview">',
+      '  <img src="' + U.attr(dataUrl) + '" alt="北斗杂货铺分享图">',
+      '  <p class="bd-hint">长按图片保存，或点下方按钮。' + (items ? ' 共 ' + items.length + ' 张。' : '') + '</p>',
+      '</div>'
+    ].join('');
+    BD.modal.open({
+      title: '分享图已生成',
+      kicker: 'SHARE CARD',
+      size: 'wide',
+      body: body,
+      footer: '<button class="bd-btn bd-btn--ghost" data-act="share-back">重新选择</button>' +
+        '<button class="bd-btn bd-btn--ghost" data-act="share-send">' + BD.ICON.share + '分享</button>' +
+        '<button class="bd-btn bd-btn--gold" data-act="share-save">' + BD.ICON.download + '保存图片</button>'
+    });
+  };
+
+  BD.on('share-back', function () {
+    BD.openShare();
+  });
+
+  BD.on('share-save', function () {
+    if (BD.shareData && BD.shareImage) BD.shareImage(BD.shareData, 'beidou-share.png', 'save');
+  });
+
+  BD.on('share-send', function () {
+    if (BD.shareData && BD.shareImage) BD.shareImage(BD.shareData, 'beidou-share.png', 'share');
+  });
+
+  /* ---------- Canvas 合成 ---------- */
+  function roundRect(ctx, x, y, w, h, r) {
+    var radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function loadImage(src) {
+    return new Promise(function (resolve) {
+      if (!src) { resolve(null); return; }
+      var img = new Image();
+      if (/^https?:\/\//i.test(src)) img.crossOrigin = 'anonymous';
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+
+  function drawCover(ctx, img, x, y, w, h) {
+    if (!img || !img.width || !img.height) return;
+    var scale = Math.max(w / img.width, h / img.height);
+    var dw = img.width * scale;
+    var dh = img.height * scale;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+
+  function stars(ctx, width, height) {
+    var seed = 20261204;
+    function random() {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    }
+    for (var i = 0; i < 90; i += 1) {
+      var x = random() * width;
+      var y = random() * height;
+      var r = random() * 1.6 + 0.4;
+      ctx.globalAlpha = random() * 0.55 + 0.15;
+      ctx.fillStyle = '#ffe6a3';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  BD.buildShareImage = function (items, done, fail) {
+    var W = 1080;
+    var H = 1440;
+    var canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) {
+      if (fail) fail();
+      return;
+    }
+    var day = BD.getTheme && BD.getTheme() === 'day';
+    var base = day ? '#1b3b46' : '#040e18';
+    var mid = day ? '#2b4b52' : '#061a2a';
+    var accent = day ? '#f0c06a' : '#d8b46a';
+    var cream = '#fff4e2';
+
+    var bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, base);
+    bg.addColorStop(0.55, mid);
+    bg.addColorStop(1, day ? '#10262e' : '#04121e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    if (day) {
+      var sun = ctx.createRadialGradient(860, 120, 20, 860, 120, 420);
+      sun.addColorStop(0, 'rgba(255, 214, 140, 0.45)');
+      sun.addColorStop(0.5, 'rgba(255, 190, 110, 0.12)');
+      sun.addColorStop(1, 'rgba(255, 190, 110, 0)');
+      ctx.fillStyle = sun;
+      ctx.fillRect(0, 0, W, 600);
+    } else {
+      stars(ctx, W, H);
+    }
+
+    ctx.fillStyle = cream;
+    ctx.font = '600 58px "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
+    ctx.fillText('北斗杂货铺', 64, 126);
+    ctx.fillStyle = 'rgba(255, 244, 226, 0.55)';
+    ctx.font = '18px -apple-system, "Helvetica Neue", sans-serif';
+    ctx.fillText('标本与塔罗 · 分享卡', 66, 164);
+    ctx.textAlign = 'right';
+    var today = new Date();
+    var dateText = today.getFullYear() + '.' + String(today.getMonth() + 1).padStart(2, '0') + '.' + String(today.getDate()).padStart(2, '0');
+    ctx.fillText(dateText, W - 64, 130);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(64, 190);
+    ctx.lineTo(W - 64, 190);
+    ctx.stroke();
+
+    var cols = items.length === 1 ? 1 : (items.length <= 4 ? 2 : 3);
+    var rows = Math.ceil(items.length / cols);
+    var gap = 22;
+    var cellW = cols === 1 ? 520 : (cols === 2 ? 440 : 290);
+    var imageH = cols === 1 ? 620 : (cols === 2 ? 420 : 270);
+    var captionH = 86;
+    var cardH = imageH + captionH;
+    var gridH = rows * cardH + (rows - 1) * gap;
+    var areaTop = 220;
+    var areaBottom = H - 100;
+    var startY = areaTop + Math.max(0, (areaBottom - areaTop - gridH) / 2);
+    var totalW = cols * cellW + (cols - 1) * gap;
+    var startX = (W - totalW) / 2;
+
+    Promise.all(items.map(function (item) { return loadImage(item.image); })).then(function (images) {
+      items.forEach(function (item, index) {
+        var col = index % cols;
+        var row = Math.floor(index / cols);
+        var x = startX + col * (cellW + gap);
+        var y = startY + row * (cardH + gap);
+        var image = images[index];
+
+        ctx.save();
+        roundRect(ctx, x, y, cellW, cardH, 16);
+        ctx.clip();
+        var cardBg = ctx.createLinearGradient(x, y, x, y + cardH);
+        cardBg.addColorStop(0, 'rgba(14, 43, 54, 0.92)');
+        cardBg.addColorStop(1, 'rgba(5, 17, 24, 0.96)');
+        ctx.fillStyle = cardBg;
+        ctx.fillRect(x, y, cellW, cardH);
+
+        ctx.save();
+        roundRect(ctx, x, y, cellW, imageH, 16);
+        ctx.clip();
+        if (image) {
+          drawCover(ctx, image, x, y, cellW, imageH);
+        } else {
+          var fallback = ctx.createLinearGradient(x, y, x + cellW, y + imageH);
+          fallback.addColorStop(0, '#12313a');
+          fallback.addColorStop(1, '#07151d');
+          ctx.fillStyle = fallback;
+          ctx.fillRect(x, y, cellW, imageH);
+          ctx.fillStyle = accent;
+          ctx.font = '34px "Songti SC", "STSong", serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(item.type === 'tarot' ? '✦' : '待收录', x + cellW / 2, y + imageH / 2);
+          ctx.textAlign = 'left';
+        }
+        ctx.restore();
+
+        var bottom = ctx.createLinearGradient(x, y + imageH - 90, x, y + imageH);
+        bottom.addColorStop(0, 'rgba(4, 12, 18, 0)');
+        bottom.addColorStop(1, 'rgba(4, 12, 18, 0.82)');
+        ctx.fillStyle = bottom;
+        ctx.fillRect(x, y + imageH - 90, cellW, 90);
+
+        ctx.fillStyle = 'rgba(5, 17, 24, 0.96)';
+        ctx.fillRect(x, y + imageH, cellW, captionH);
+        ctx.fillStyle = cream;
+        ctx.font = '600 24px "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
+        ctx.fillText(item.title, x + 14, y + imageH + 34, cellW - 28);
+        ctx.fillStyle = 'rgba(255, 244, 226, 0.5)';
+        ctx.font = '12px -apple-system, "Helvetica Neue", sans-serif';
+        ctx.fillText(item.subtitle || '', x + 14, y + imageH + 55, cellW - 28);
+        if (item.badge) {
+          ctx.fillStyle = accent;
+          ctx.font = '11px -apple-system, "Helvetica Neue", sans-serif';
+          ctx.fillText(item.badge, x + 14, y + imageH + 74, cellW - 28);
+        }
+        ctx.restore();
+
+        ctx.strokeStyle = 'rgba(216, 180, 106, 0.45)';
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, x + 0.7, y + 0.7, cellW - 1.4, cardH - 1.4, 16);
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = 'rgba(255, 244, 226, 0.38)';
+      ctx.font = '15px -apple-system, "Helvetica Neue", sans-serif';
+      ctx.fillText('bigdipper · 北斗杂货铺', 64, H - 54);
+      ctx.textAlign = 'right';
+      ctx.fillText('MADE OF SPECIMENS & TAROT', W - 64, H - 54);
+      ctx.textAlign = 'left';
+
+      try {
+        if (done) done(canvas.toDataURL('image/png'));
+      } catch (err) {
+        if (fail) fail(err);
+      }
+    });
+  };
 })(window.Beidou = window.Beidou || {});
 
 
