@@ -4405,62 +4405,149 @@
     BD.renderDesign();
   });
 
-  BD.openDesignDraw = function () {
-    var deck = BD.TAROT || [];
-    if (!deck.length) return;
-    var card = deck[Math.floor(Math.random() * deck.length)];
-    var reversed = Math.random() < 0.5;
-    var entry = entries()[card.id] || {};
-    var cands = candidatesOf(entry);
+  function spreadVisual(card, entry) {
     var photo = entryPhoto(entry);
     var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
-    var visual = photo
-      ? '<img class="bd-draw__photo" src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + '">'
-      : (art
-        ? '<div class="bd-draw__art">' + art + '</div>'
-        : '<div class="bd-draw__blank"><span>' + U.esc(card.numeral) + '</span><b>' + U.esc(card.symbol) + '</b><strong>' + U.esc(card.name) + '</strong><i>' + U.esc(card.en) + '</i></div>');
-    var candHtml = cands.length
-      ? '<div class="bd-draw__cands">' + cands.map(function (cand, index) {
-        return '<div class="bd-draw__cand"><b>' + (index + 1) + '. ' + U.esc(cand.species || '未命名') + '</b><p>' + U.esc(cand.reason || '—') + '</p></div>';
-      }).join('') + '</div>'
-      : '<p class="bd-hint">这张牌还没有记录候选物种。</p>';
+    if (photo) return '<img class="bd-spread__photo" src="' + U.attr(photo) + '" alt="' + U.attr(card.name) + '">';
+    if (art) return art;
+    return '<div class="bd-spread__blank"><span>' + U.esc(card.numeral) + '</span><b>' + U.esc(card.symbol) + '</b><strong>' + U.esc(card.name) + '</strong><i>' + U.esc(card.en) + '</i></div>';
+  }
+
+  function spreadCardsHtml(items) {
+    return items.map(function (item, index) {
+      return '<div class="bd-spread-card" data-index="' + index + '">' +
+        '<div class="bd-spread-card__inner">' +
+        '<div class="bd-spread-card__face bd-spread-card__back"><span>✦</span><i>北斗</i></div>' +
+        '<div class="bd-spread-card__face bd-spread-card__front ' + suitClass(item.card) + '">' +
+        '<span class="bd-spread-card__pos">' + U.esc(item.position) + '</span>' +
+        '<div class="bd-spread-card__art' + (item.reversed ? ' is-rev' : '') + '">' + spreadVisual(item.card, item.entry) + '</div>' +
+        '<div class="bd-spread-card__caption"><b>' + U.esc(item.card.name) + '</b><span>' + (item.reversed ? '逆位' : '正位') + '</span></div>' +
+        '</div>' +
+        '</div></div>';
+    }).join('');
+  }
+
+  function spreadReadingHtml(items) {
+    var lines = items.map(function (item) {
+      return '<div class="bd-spread-line">' +
+        '<div class="bd-spread-line__head"><b>' + U.esc(item.position) + ' · ' + U.esc(item.card.name) + '</b><span>' + (item.reversed ? '逆位' : '正位') + '</span></div>' +
+        '<p>' + U.esc(item.meaning) + '</p>' +
+        '<button class="bd-mini" data-act="spread-open" data-id="' + U.attr(item.card.id) + '">查看这张牌</button>' +
+        '</div>';
+    }).join('');
+    var synth = '把三张牌连起来看：' + items.map(function (item) {
+      return item.position + '是「' + item.card.name + '（' + (item.reversed ? '逆位' : '正位') + '）」，它提示' + U.clampText(item.meaning, 110);
+    }).join('；') + '。这条线从「' + items[0].card.name + '」出发，经过「' + items[1].card.name + '」的转折，最后落到「' + items[2].card.name + '」的方向。做设计时，可以先处理过去留下的问题，再用现在这张牌的方法，最后看未来那张牌的方向是否成立。';
+    var names = [];
+    items.forEach(function (item) {
+      candidatesOf(item.entry).forEach(function (cand) {
+        var species = String(cand.species || '').trim();
+        if (species && names.indexOf(species) < 0) names.push(species);
+      });
+    });
+    var candText = names.length
+      ? '<p><b>三张牌记下的候选：</b>' + U.esc(names.join('、')) + '。可以试着把它们分别放到过去、现在、未来的位置上，看看哪一组关系最成立。</p>'
+      : '';
+    return '<div class="bd-spread__reading">' + lines +
+      '<div class="bd-spread__synth"><h4>综合解读</h4><p>' + U.esc(synth) + '</p>' + candText +
+      '<p class="bd-hint">塔罗只作设计提示，不是预测。</p></div>' +
+      '</div>';
+  }
+
+  BD.openSpread = function (auto) {
+    var deck = (BD.TAROT || []).slice();
+    if (deck.length < 3) return;
+    var picked = [];
+    while (picked.length < 3) {
+      var index = Math.floor(Math.random() * deck.length);
+      picked.push(deck.splice(index, 1)[0]);
+    }
+    var positions = ['过去', '现在', '未来'];
+    var saved = entries();
+    var items = picked.map(function (card, index) {
+      var reversed = Math.random() < 0.5;
+      var entry = saved[card.id] || {};
+      return {
+        card: card,
+        reversed: reversed,
+        entry: entry,
+        position: positions[index],
+        meaning: reversed ? card.reversed : card.upright
+      };
+    });
     var body = [
-      '<div class="bd-draw">',
-      '  <div class="bd-draw__visual ' + suitClass(card) + (reversed ? ' is-rev' : '') + '">',
-      visual,
-      '    <span class="bd-draw__orient">' + (reversed ? '逆位' : '正位') + '</span>',
-      '  </div>',
-      '  <div class="bd-draw__info">',
-      '    <p class="bd-kicker">TAROT DRAW · ' + (reversed ? 'REVERSED' : 'UPRIGHT') + '</p>',
-      '    <h3>' + U.esc(card.name) + '</h3>',
-      '    <p class="bd-draw__en">' + U.esc(card.en) + ' · ' + U.esc(card.group) + '</p>',
-      '    <div class="bd-draw__meaning"><h4>' + (reversed ? '逆位含义' : '正位含义') + '</h4><p>' + U.esc(reversed ? card.reversed : card.upright) + '</p></div>',
-      '    <div class="bd-draw__candwrap"><h4>这张牌记下的候选</h4>' + candHtml + '</div>',
-      '    <p class="bd-hint">抽卡只作设计提示，不是预测。</p>',
-      '  </div>',
+      '<div class="bd-spread" data-role="spread">',
+      '  <div class="bd-spread__cards">' + spreadCardsHtml(items) + '</div>',
+      '  <p class="bd-spread__hint">心里想着一个设计问题，点下面的「洗牌抽牌」。三张牌分别对应过去、现在、未来。</p>',
+      spreadReadingHtml(items),
       '</div>'
     ].join('');
     BD.modal.open({
-      title: '抽卡占卜',
-      kicker: 'TAROT DRAW',
+      title: '三张牌占卜',
+      kicker: 'TAROT · PAST / PRESENT / FUTURE',
       size: 'wide',
       body: body,
-      footer: '<button class="bd-btn bd-btn--ghost" data-act="design-draw-again">' + BD.ICON.star + '再抽一张</button>' +
-        '<button class="bd-btn bd-btn--ghost" data-act="design-draw-open" data-id="' + U.attr(card.id) + '">查看这张牌</button>' +
-        '<button class="bd-btn bd-btn--gold" data-act="close-modal">合上</button>'
+      footer: '<button class="bd-btn bd-btn--gold" data-act="spread-deal" data-role="spread-deal">' + BD.ICON.star + '洗牌抽牌</button>' +
+        '<button class="bd-btn bd-btn--ghost" data-act="close-modal">合上</button>'
     });
+    var root = BD.modalRoot();
+    if (!root) return;
+    root.__spreadDealt = false;
+    if (auto) {
+      setTimeout(function () {
+        if (root.parentNode) BD.dealSpread(root);
+      }, 260);
+    }
+  };
+
+  BD.dealSpread = function (root) {
+    root = root || BD.modalRoot();
+    if (!root) return;
+    var spread = root.querySelector('[data-role="spread"]');
+    var button = root.querySelector('[data-role="spread-deal"]');
+    if (!spread) return;
+    if (root.__spreadDealt) return;
+    spread.classList.add('is-shuffling');
+    if (button) {
+      button.disabled = true;
+      button.innerHTML = BD.ICON.star + '洗牌中…';
+    }
+    setTimeout(function () {
+      if (!root.parentNode) return;
+      spread.classList.remove('is-shuffling');
+      var cards = spread.querySelectorAll('.bd-spread-card');
+      Array.prototype.forEach.call(cards, function (el, index) {
+        setTimeout(function () {
+          if (root.parentNode) el.classList.add('is-revealed');
+        }, index * 170);
+      });
+      setTimeout(function () {
+        if (!root.parentNode) return;
+        spread.classList.add('is-revealed');
+        root.__spreadDealt = true;
+        if (button) {
+          button.disabled = false;
+          button.innerHTML = BD.ICON.star + '再抽一次';
+        }
+      }, 950);
+    }, 620);
   };
 
   BD.on('design-random', function () {
-    BD.openDesignDraw();
+    BD.openSpread(false);
   });
 
-  BD.on('design-draw-again', function () {
-    BD.modal.close();
-    BD.openDesignDraw();
+  BD.on('spread-deal', function () {
+    var root = BD.modalRoot();
+    if (!root) return;
+    if (root.__spreadDealt) {
+      BD.openSpread(true);
+      return;
+    }
+    BD.dealSpread(root);
   });
 
-  BD.on('design-draw-open', function (el) {
+  BD.on('spread-open', function (el) {
     var id = el.getAttribute('data-id');
     BD.modal.close();
     BD.openDesignCard(id);
