@@ -1988,59 +1988,6 @@
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(216, 180, 106, 0.08);
   transition: opacity 0.5s ease, transform 0.6s ease;
 }
-.bd-pack__opening {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 48px;
-  z-index: 2;
-  border-radius: 9px 9px 0 0;
-  border-bottom: 2px dashed rgba(216, 180, 106, 0.42);
-  background: linear-gradient(180deg, #020a0f 0%, #061821 100%);
-  opacity: var(--tear, 0);
-  pointer-events: none;
-}
-.bd-pack__tear {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 48px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border-radius: 9px 9px 0 0;
-  border-bottom: 2px dashed rgba(90, 60, 30, 0.55);
-  background: linear-gradient(180deg, #efdcb4 0%, #d8bd8d 55%, #b9945f 100%);
-  color: #3a2a1a;
-  font-size: 10px;
-  letter-spacing: 0.24em;
-  cursor: grab;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  will-change: transform, opacity;
-  -webkit-transform: translateX(calc(var(--tear, 0) * 155%)) rotate(calc(var(--tear, 0) * 8deg));
-  transform: translateX(calc(var(--tear, 0) * 155%)) rotate(calc(var(--tear, 0) * 8deg));
-  opacity: calc(1 - var(--tear, 0));
-}
-.bd-pack__tear.is-dragging { cursor: grabbing; }
-.bd-pack__tear span { padding-left: 0.24em; }
-.bd-pack__tear i {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgba(58, 42, 26, 0.45);
-  background: repeating-linear-gradient(90deg, rgba(58, 42, 26, 0.35) 0 1px, transparent 1px 4px);
-}
-.bd-pack.is-torn .bd-pack__tear { opacity: 0; }
-.bd-pack.is-tearing .bd-pack__pack { -webkit-animation: bd-pack-pulse 0.7s ease-in-out infinite alternate; animation: bd-pack-pulse 0.7s ease-in-out infinite alternate; }
-.bd-pack.is-burst .bd-pack__glow { -webkit-animation: bd-pack-glow 0.95s ease; animation: bd-pack-glow 0.95s ease; }
-@-webkit-keyframes bd-pack-pulse { from { -webkit-transform: scale(1); } to { -webkit-transform: scale(1.015); } }
-@keyframes bd-pack-pulse { from { transform: scale(1); } to { transform: scale(1.015); } }
 .bd-pack__pack::before {
   content: "";
   position: absolute;
