@@ -2151,7 +2151,8 @@
 .bd-tarot-card {
   --tarot-accent: #d8b46a;
   position: relative;
-  aspect-ratio: 2 / 3.25;
+  display: flex;
+  min-height: 260px;
   border-radius: 8px;
   overflow: hidden;
   cursor: pointer;
@@ -2175,11 +2176,14 @@
   opacity: 0.7;
 }
 .bd-tarot-card__frame {
-  position: absolute;
-  inset: 6px;
+  position: relative;
+  inset: auto;
   z-index: 1;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  margin: 6px;
+  min-height: 248px;
   padding: 10px;
   border: 1px solid rgba(244, 234, 210, 0.18);
   border-radius: 4px;
@@ -2221,6 +2225,20 @@
 }
 .bd-tarot-card__en { margin: 5px 0 0; font-size: 8.5px; letter-spacing: 0.08em; color: rgba(244, 234, 210, 0.42); }
 .bd-tarot-card__foot { margin-top: auto; text-align: center; font-size: 9px; letter-spacing: 0.06em; position: relative; z-index: 1; }
+.bd-tarot-card__cands { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
+.bd-tarot-card__cand {
+  max-width: 100%;
+  padding: 1px 5px;
+  border: 1px solid rgba(216, 180, 106, 0.4);
+  border-radius: 3px;
+  background: rgba(4, 12, 18, 0.55);
+  color: var(--bd-gold-soft);
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
+}
+.bd-tarot-card__candcount { display: block; margin-top: 4px; font-size: 8px; color: rgba(244, 234, 210, 0.4); }
 .bd-tarot-card__empty { color: rgba(244, 234, 210, 0.28); }
 .bd-tarot-card__pick { color: var(--bd-gold-soft); }
 .bd-tarot-card:hover { transform: translateY(-4px); border-color: rgba(216, 180, 106, 0.55); box-shadow: 0 16px 28px rgba(2, 9, 14, 0.45); }

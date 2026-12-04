@@ -4502,10 +4502,12 @@
     var photo = entryPhoto(entry);
     var art = photo ? '' : ((BD.TAROT_ART && BD.TAROT_ART[card.id]) || '');
     var cands = candidatesOf(entry);
-    var first = cands[0];
     var filled = hasContent(entry);
-    var pick = first ? (first.species || (first.reason ? '已填写' : '')) : (photo ? '已配图' : '已填写');
-    if (cands.length > 1) pick += ' +' + (cands.length - 1);
+    var candHtml = cands.length
+      ? '<div class="bd-tarot-card__cands">' + cands.map(function (cand) {
+        return '<span class="bd-tarot-card__cand">' + U.esc(cand.species || '未命名') + '</span>';
+      }).join('') + '</div><span class="bd-tarot-card__candcount">' + cands.length + ' 个候选</span>'
+      : (photo ? '<span class="bd-tarot-card__pick">已配图</span>' : '<span class="bd-tarot-card__empty">待填写</span>');
     return '<article class="bd-tarot-card ' + suitClass(card) + (filled ? ' is-filled' : '') + (photo ? ' has-photo' : '') + (art ? ' has-art' : '') + '" data-act="design-open" data-id="' + U.attr(card.id) + '" tabindex="0" role="button" aria-label="' + U.attr(card.name + ' · ' + card.en) + '">' +
       '<div class="bd-tarot-card__frame">' +
       (photo ? '<img class="bd-tarot-card__photo" src="' + U.attr(photo) + '" alt="">' : '') +
@@ -4516,11 +4518,7 @@
       '<h3>' + U.esc(card.name) + '</h3>' +
       '<p class="bd-tarot-card__en">' + U.esc(card.en) + '</p>' +
       '</div>' +
-      '<div class="bd-tarot-card__foot">' +
-      (filled
-        ? '<span class="bd-tarot-card__pick">' + U.esc(U.clampText(pick, 18)) + '</span>'
-        : '<span class="bd-tarot-card__empty">待填写</span>') +
-      '</div>' +
+      '<div class="bd-tarot-card__foot">' + candHtml + '</div>' +
       '</div></article>';
   }
 
