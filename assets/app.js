@@ -4429,9 +4429,11 @@
 
   function spreadReadingHtml(items) {
     var lines = items.map(function (item) {
+      var lineCands = candidatesOf(item.entry).map(function (cand) { return cand.species; }).filter(Boolean);
       return '<div class="bd-spread-line">' +
         '<div class="bd-spread-line__head"><b>' + U.esc(item.position) + ' · ' + U.esc(item.card.name) + '</b><span>' + (item.reversed ? '逆位' : '正位') + '</span></div>' +
         '<p>' + U.esc(item.meaning) + '</p>' +
+        (lineCands.length ? '<p class="bd-spread-line__cand">候选：' + U.esc(lineCands.join('、')) + '</p>' : '') +
         '<button class="bd-mini" data-act="spread-open" data-id="' + U.attr(item.card.id) + '">查看这张牌</button>' +
         '</div>';
     }).join('');
@@ -4530,7 +4532,7 @@
           button.innerHTML = BD.ICON.star + '再抽一次';
         }
       }, 950);
-    }, 620);
+    }, 800);
   };
 
   BD.on('design-random', function () {
