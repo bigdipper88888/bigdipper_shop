@@ -2135,7 +2135,7 @@
 .bd-draw__cand p { margin: 3px 0 0; font-size: 11px; line-height: 1.75; color: rgba(244, 234, 210, 0.65); white-space: pre-wrap; }
 
 /* 三张牌阵 */
-.bd-spread__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-gap: 14px; perspective: 1200px; }
+.bd-spread__cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-gap: 14px; max-width: 720px; margin: 0 auto; perspective: 1200px; }
 .bd-spread-card { perspective: 1000px; }
 .bd-spread-card__inner {
   position: relative;
