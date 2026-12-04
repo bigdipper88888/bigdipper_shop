@@ -3530,7 +3530,10 @@
       subtitle: card.en,
       image: photo || (art ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art) : ''),
       badge: cands.length ? cands.length + ' 个候选' : (photo ? '已配图' : '默认牌面'),
-      serial: card.numeral
+      serial: card.numeral,
+      candidates: cands.map(function (cand) {
+        return { species: cand.species || '未命名', reason: cand.reason || '' };
+      })
     };
   }
 
@@ -3568,11 +3571,18 @@
       var image = item.image
         ? '<img src="' + U.attr(item.image) + '" alt="">'
         : '<span class="bd-share-item__blank">' + U.esc(item.serial) + '</span>';
+      var cands = item.candidates || [];
+      var candHtml = cands.length
+        ? '<span class="bd-share-cands">' + cands.map(function (cand) {
+          return '<span class="bd-share-cand"><em>' + U.esc(cand.species) + '</em>' +
+            (cand.reason ? '<span>' + U.esc(cand.reason) + '</span>' : '') + '</span>';
+        }).join('') + '</span>'
+        : '<span class="bd-share-empty-cand">还没有填写候选物种</span>';
       body = '<span class="bd-share-item__pic">' + image + '<span class="bd-share-item__check">✓</span></span>' +
-        '<b>' + U.esc(item.title) + '</b>' +
-        '<i>' + U.esc(item.badge) + '</i>';
+        '<span class="bd-share-item__info"><b>' + U.esc(item.title) + '</b>' +
+        '<i>' + U.esc(item.badge) + '</i>' + candHtml + '</span>';
     }
-    return '<button type="button" class="bd-share-item' + (on ? ' is-on' : '') + '" data-act="share-toggle" data-type="' + U.attr(type) + '" data-id="' + U.attr(item.id) + '">' + body + '</button>';
+    return '<button type="button" class="bd-share-item' + (type === 'tarot' ? ' bd-share-item--tarot' : '') + (on ? ' is-on' : '') + '" data-act="share-toggle" data-type="' + U.attr(type) + '" data-id="' + U.attr(item.id) + '">' + body + '</button>';
   }
 
   function renderGrid() {
@@ -3580,6 +3590,7 @@
     if (!root) return;
     var grid = root.querySelector('[data-role="share-grid"]');
     if (!grid) return;
+    grid.className = 'bd-share__grid' + (tab === 'tarot' ? ' bd-share__grid--tarot' : '');
     var specimens = (BD.getState().specimens || []).slice();
     var cards = tarotCards();
     var tabs = root.querySelectorAll('[data-act="share-tab"]');
@@ -3686,10 +3697,22 @@
   });
 
   BD.openSharePreview = function (dataUrl, items) {
+    var notes = (items || []).filter(function (item) {
+      return item.type === 'tarot' && item.candidates && item.candidates.length;
+    });
+    var notesHtml = notes.length
+      ? '<div class="bd-share-notes">' + notes.map(function (item) {
+        return '<div class="bd-share-note"><b>' + U.esc(item.title) + '</b>' +
+          item.candidates.map(function (cand) {
+            return '<p><em>' + U.esc(cand.species) + '</em>' + (cand.reason ? '<span>' + U.esc(cand.reason) + '</span>' : '') + '</p>';
+          }).join('') + '</div>';
+      }).join('') + '</div>'
+      : '';
     var body = [
       '<div class="bd-share-preview">',
       '  <img src="' + U.attr(dataUrl) + '" alt="北斗杂货铺分享图">',
       '  <p class="bd-hint">长按图片保存，或点下方按钮。' + (items ? ' 共 ' + items.length + ' 张。' : '') + '</p>',
+      notesHtml,
       '</div>'
     ].join('');
     BD.modal.open({
@@ -3769,9 +3792,61 @@
     ctx.globalAlpha = 1;
   }
 
+  function wrapText(ctx, text, maxWidth) {
+    var chars = String(text || '').split('');
+    var lines = [];
+    var line = '';
+    chars.forEach(function (ch) {
+      if (ch === '\n') {
+        lines.push(line);
+        line = '';
+        return;
+      }
+      var test = line + ch;
+      if (line && ctx.measureText(test).width > maxWidth) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    });
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
+  }
+
   BD.buildShareImage = function (items, done, fail) {
     var W = 1080;
-    var H = 1440;
+    var cols = items.length === 1 ? 1 : (items.length <= 4 ? 2 : 3);
+    var rows = Math.ceil(items.length / cols);
+    var gap = 22;
+    var cellW = cols === 1 ? 520 : (cols === 2 ? 440 : 290);
+    var imageH = cols === 1 ? 620 : (cols === 2 ? 420 : 270);
+    var captionH = 86;
+    var cardH = imageH + captionH;
+    var gridH = rows * cardH + (rows - 1) * gap;
+
+    var notes = items.filter(function (item) {
+      return item.type === 'tarot' && item.candidates && item.candidates.length;
+    });
+    var noteLines = [];
+    if (notes.length) {
+      var measure = document.createElement('canvas').getContext('2d');
+      if (measure) measure.font = '15px -apple-system, "Helvetica Neue", sans-serif';
+      notes.forEach(function (note) {
+        noteLines.push({ kind: 'title', text: note.title + ' · ' + note.candidates.length + ' 个候选' });
+        note.candidates.forEach(function (cand) {
+          var text = (cand.species || '未命名') + (cand.reason ? '：' + cand.reason : '');
+          wrapText(measure, text, W - 128).forEach(function (line) {
+            noteLines.push({ kind: 'text', text: line });
+          });
+        });
+      });
+    }
+    var notesH = notes.length ? 34 + noteLines.reduce(function (sum, line) {
+      return sum + (line.kind === 'title' ? 30 : 22);
+    }, 0) : 0;
+    var H = Math.max(1440, 220 + gridH + (notes.length ? 60 : 0) + notesH + 100);
+
     var canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -3823,17 +3898,9 @@
     ctx.lineTo(W - 64, 190);
     ctx.stroke();
 
-    var cols = items.length === 1 ? 1 : (items.length <= 4 ? 2 : 3);
-    var rows = Math.ceil(items.length / cols);
-    var gap = 22;
-    var cellW = cols === 1 ? 520 : (cols === 2 ? 440 : 290);
-    var imageH = cols === 1 ? 620 : (cols === 2 ? 420 : 270);
-    var captionH = 86;
-    var cardH = imageH + captionH;
-    var gridH = rows * cardH + (rows - 1) * gap;
     var areaTop = 220;
     var areaBottom = H - 100;
-    var startY = areaTop + Math.max(0, (areaBottom - areaTop - gridH) / 2);
+    var startY = notes.length ? areaTop : areaTop + Math.max(0, (areaBottom - areaTop - gridH) / 2);
     var totalW = cols * cellW + (cols - 1) * gap;
     var startX = (W - totalW) / 2;
 
@@ -3899,6 +3966,27 @@
         roundRect(ctx, x + 0.7, y + 0.7, cellW - 1.4, cardH - 1.4, 16);
         ctx.stroke();
       });
+
+      if (notes.length) {
+        var noteY = 220 + gridH + 60;
+        ctx.fillStyle = accent;
+        ctx.font = '600 24px "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
+        ctx.fillText('塔罗候选', 64, noteY);
+        var lineY = noteY + 34;
+        noteLines.forEach(function (line) {
+          if (line.kind === 'title') {
+            ctx.fillStyle = cream;
+            ctx.font = '600 18px "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
+            ctx.fillText(line.text, 64, lineY);
+            lineY += 30;
+          } else {
+            ctx.fillStyle = 'rgba(255, 244, 226, 0.66)';
+            ctx.font = '15px -apple-system, "Helvetica Neue", sans-serif';
+            ctx.fillText(line.text, 64, lineY);
+            lineY += 22;
+          }
+        });
+      }
 
       ctx.fillStyle = 'rgba(255, 244, 226, 0.38)';
       ctx.font = '15px -apple-system, "Helvetica Neue", sans-serif';

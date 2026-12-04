@@ -2175,6 +2175,23 @@
   color: var(--bd-gold-soft);
   background: linear-gradient(160deg, #12313a, #07151d);
 }
+.bd-share__grid--tarot { display: flex; flex-direction: column; gap: 10px; }
+.bd-share-item--tarot { display: flex; align-items: flex-start; gap: 12px; padding: 10px; }
+.bd-share-item--tarot .bd-share-item__pic { width: 84px; height: 112px; flex: none; aspect-ratio: auto; border-radius: 6px; }
+.bd-share-item__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bd-share-item__info b { padding: 0; overflow: visible; white-space: normal; font-size: 14px; }
+.bd-share-item__info i { padding: 2px 0 0; font-size: 9px; }
+.bd-share-cands { display: block; margin-top: 8px; }
+.bd-share-cand { display: block; padding: 6px 0; border-top: 1px dashed rgba(159, 216, 203, 0.14); }
+.bd-share-cand:first-child { border-top: 0; padding-top: 2px; }
+.bd-share-cand em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--bd-gold-soft); }
+.bd-share-cand > span { display: block; margin-top: 2px; font-size: 10px; line-height: 1.65; color: rgba(244, 234, 210, 0.62); white-space: pre-wrap; }
+.bd-share-empty-cand { margin-top: 8px; font-size: 9px; color: rgba(244, 234, 210, 0.36); }
+.bd-share-notes { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(159, 216, 203, 0.14); text-align: left; }
+.bd-share-note { margin-bottom: 12px; }
+.bd-share-note b { display: block; font-size: 12px; font-weight: 500; color: var(--bd-cream); }
+.bd-share-note p { margin: 4px 0 0; font-size: 11px; line-height: 1.7; color: rgba(244, 234, 210, 0.65); }
+.bd-share-note p em { font-style: normal; margin-right: 6px; color: var(--bd-gold-soft); }
 .bd-share-preview { text-align: center; }
 .bd-share-preview img { max-width: 100%; max-height: 62vh; border-radius: 8px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
 .bd-share-preview .bd-hint { margin: 12px 0 0; }
@@ -3016,6 +3033,9 @@
   .bd-share__head h3 { font-size: 20px; }
   .bd-share__grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: 50vh; }
   .bd-share-item b { font-size: 10px; }
+  .bd-share-item--tarot { padding: 8px; gap: 9px; }
+  .bd-share-item--tarot .bd-share-item__pic { width: 70px; height: 96px; }
+  .bd-share-item__info b { font-size: 12px; }
   .bd-gacha-card__body { padding: 8px 7px 10px; }
   .bd-gacha-card__body h3 { font-size: 13px; }
   .bd-gacha-card__cat { font-size: 7px; }
