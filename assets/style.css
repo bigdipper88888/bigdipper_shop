@@ -2133,11 +2133,14 @@
 
 /* ---------- 分享图 ---------- */
 .bd-share__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.bd-share { min-width: 0; }
 .bd-share__head h3 { margin: 4px 0; font-family: "Songti SC", "STSong", serif; font-size: 24px; font-weight: 600; letter-spacing: 0.08em; color: var(--bd-cream); }
 .bd-share__head .bd-hint { margin: 0; }
 .bd-share__count { flex: none; padding: 5px 10px; border: 1px solid var(--bd-line); border-radius: 999px; font-size: 10px; letter-spacing: 0.08em; color: var(--bd-gold-soft); }
 .bd-share__tabs { display: flex; gap: 8px; margin: 16px 0 12px; }
 .bd-share-tab { padding: 6px 12px; border: 1px solid var(--bd-line); border-radius: 999px; color: rgba(244, 234, 210, 0.65); font-size: 11px; }
+.bd-share-tab:focus { outline: none; }
+.bd-share-tab:focus-visible { outline: 2px solid rgba(216, 180, 106, 0.7); outline-offset: 2px; }
 .bd-share-tab span { margin-left: 6px; font-size: 9px; opacity: 0.6; }
 .bd-share-tab.is-on { border-color: rgba(216, 180, 106, 0.65); background: rgba(216, 180, 106, 0.14); color: var(--bd-gold-soft); }
 .bd-share__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); grid-gap: 10px; max-height: 54vh; overflow-y: auto; padding: 2px; }
@@ -2175,17 +2178,17 @@
   color: var(--bd-gold-soft);
   background: linear-gradient(160deg, #12313a, #07151d);
 }
-.bd-share__grid--tarot { display: flex; flex-direction: column; gap: 10px; }
-.bd-share-item--tarot { display: flex; align-items: flex-start; gap: 12px; padding: 10px; }
+.bd-share__grid--tarot { display: flex; flex-direction: column; gap: 10px; overflow-x: hidden; }
+.bd-share-item--tarot { display: flex; align-items: flex-start; gap: 12px; padding: 10px; flex: 0 0 auto; width: 100%; min-width: 0; }
 .bd-share-item--tarot .bd-share-item__pic { width: 84px; height: 112px; flex: none; aspect-ratio: auto; border-radius: 6px; }
-.bd-share-item__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bd-share-item__info { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
 .bd-share-item__info b { padding: 0; overflow: visible; white-space: normal; font-size: 14px; }
 .bd-share-item__info i { padding: 2px 0 0; font-size: 9px; }
-.bd-share-cands { display: block; margin-top: 8px; }
-.bd-share-cand { display: block; padding: 6px 0; border-top: 1px dashed rgba(159, 216, 203, 0.14); }
+.bd-share-cands { display: block; margin-top: 8px; min-width: 0; }
+.bd-share-cand { display: block; padding: 6px 0; border-top: 1px dashed rgba(159, 216, 203, 0.14); word-break: break-word; overflow-wrap: anywhere; }
 .bd-share-cand:first-child { border-top: 0; padding-top: 2px; }
 .bd-share-cand em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--bd-gold-soft); }
-.bd-share-cand > span { display: block; margin-top: 2px; font-size: 10px; line-height: 1.65; color: rgba(244, 234, 210, 0.62); white-space: pre-wrap; }
+.bd-share-cand > span { display: block; margin-top: 2px; font-size: 10px; line-height: 1.65; color: rgba(244, 234, 210, 0.62); white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .bd-share-empty-cand { margin-top: 8px; font-size: 9px; color: rgba(244, 234, 210, 0.36); }
 .bd-share-notes { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(159, 216, 203, 0.14); text-align: left; }
 .bd-share-note { margin-bottom: 12px; }
